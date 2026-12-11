@@ -49,10 +49,11 @@ Opcionais (menu → *Rodadas especiais*, desligadas por padrão). Nelas os X for
 - **Pontuação:** nas rodadas especiais o contato com os X vale o dobro (pontos = 100 × (1 − 2 × fração do corpo nos X), mínimo 0).
 - Os níveis Fácil, Normal e Difícil não mudam; as rodadas especiais são uma opção separada.
 
-## Começar a rodada: mão no círculo
-Antes de cada rodada (inclusive a primeira), cada time precisa colocar a mão no **círculo do canto superior externo** da sua metade (no modo "todos juntos", o círculo fica no canto superior direito) e **segurar por 3 segundos**. A rodada só começa quando todos os círculos estiverem ocupados ao mesmo tempo. Um anel enche enquanto você segura; se soltar por mais de 0,3 s, volta a zero.
+## Começar a partida: mão no círculo
+Para **começar a partida** (e também em *Jogar de novo*), cada time coloca a mão no **círculo do canto superior externo** da sua metade (no modo "todos juntos", o círculo fica no canto superior direito) e **segura por 3 segundos**. A 1ª rodada só começa quando todos os círculos estiverem ocupados ao mesmo tempo. Um anel enche enquanto você segura; se soltar por mais de 0,3 s, volta a zero.
+- Depois disso, as rodadas seguem sozinhas: os pontos ficam na tela e vem uma contagem **"Próxima rodada em 3, 2, 1"**, sem precisar do círculo.
 - A detecção é pela silhueta: qualquer parte do corpo cobrindo cerca de 35% do círculo conta (não distingue mão de outra parte).
-- O botão ▶ no canto da tela pula a espera.
+- O botão ▶ no canto da tela pula a espera do círculo ou a contagem entre rodadas.
 
 ## Orientação da tela
 - Ao tocar em *Começar*, o jogo entra em tela cheia e trava em **paisagem** antes de abrir a câmera. Ao voltar ao menu, trava em **retrato**.

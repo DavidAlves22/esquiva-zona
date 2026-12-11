@@ -161,6 +161,7 @@ try {   // escolhas salvas no aparelho (validadas)
   if (Array.isArray(sv.spList)) cfg.spList = SPECIALS.filter(k => sv.spList.includes(k));
   fixX(cfg, 'xStart'); cfg.preset = detectPreset(cfg);
 } catch {}
+const NEXT_SECS = 3;   // pausa entre rodadas (depois de mostrar os pontos)
 const MW = 320, MH = 180;                  // resolução da análise
 const small = document.createElement('canvas'); small.width = MW; small.height = MH;
 const sctx = small.getContext('2d', { willReadFrequently: true });
@@ -284,7 +285,7 @@ $('again').onclick = () => { $('end').hidden = true; startGame(); };
 $('tomenu').onclick = toMenu;
 $('bx').onclick = toMenu;
 addEventListener('keydown', e => { if (e.key === 'Escape' && G) toMenu(); });
-$('bs').onclick = () => { if (G?.state === 'ready') beginRound(); };
+$('bs').onclick = () => { if (G?.state === 'ready' || G?.state === 'next') beginRound(); };
 function toMenu() {
   G = null; $('end').hidden = true; $('menu').hidden = false; $('bar').hidden = true; lockOrient('portrait');
   stream?.getTracks().forEach(t => t.stop()); stream = null; wake?.release?.(); wake = null;
@@ -456,6 +457,17 @@ function loop(now) {
     const lbl = secs.map((v, i) => (G.sides.length > 1 ? TEAM[i].n + ': ' : '') + (v > 0 ? Math.min(HOLD_SECS, v).toFixed(1) + ' s' : 'esperando a mão')).join('   ·   ');
     text(lbl, W / 2, H * .72 + 92 * u, 30, '#ffd400');
     if (secs.every(v => v >= HOLD_SECS)) beginRound();
+  } else if (G.state === 'next') {
+    paintMask(mask, null, 120);
+    hud();
+    const left = NEXT_SECS - el, n = Math.ceil(Math.max(left, 0));
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, H * .72, W, 110 * u);
+    text(`Próxima rodada: ${G.round + 1}/${cfg.rounds}`, W / 2, H * .72 + 36 * u, 38);
+    text('Se posicionem!', W / 2, H * .72 + 82 * u, 30, '#ffd400');
+    text(n > 0 ? n : '', W / 2, H * .45, 200 * (1 + .08 * (left % 1)), 'rgba(255,255,255,.85)');
+    if (n !== G.lastBeep && n > 0) beep(660, .08, .2);
+    G.lastBeep = n;
+    if (left <= 0) beginRound();
   } else if (G.state === 'round') {
     const left = G.secs - el, dt = Math.min(.1, (now - G.lastT) / 1000); G.lastT = now;
     if (cfg.move !== 'off') G.zones.forEach((zs, i) => zs.forEach(z => stepZone(z, dt, G.sides[i], MH)));
@@ -481,7 +493,7 @@ function loop(now) {
     drawResults(el);
     if (G.saveErr) text('Não foi possível salvar a foto', W / 2, H - 70 * u, 26, '#ff8aa0');
     if (cfg.savePhotos && !G.shotSaved && el > .45) { G.shotSaved = true; savePhoto(); }
-    if (el > 3.2) { if (G.round >= cfg.rounds) finish(); else { G.state = 'ready'; G.hold.forEach(h => { h.since = null; }); G.t0 = now; G.zones = []; } }
+    if (el > 3.2) { if (G.round >= cfg.rounds) finish(); else { G.state = 'next'; G.t0 = now; G.zones = []; G.lastBeep = -1; } }
   }
 }
 </script>
