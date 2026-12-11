@@ -1,8 +1,8 @@
 // Service worker: deixa o jogo abrir sem internet.
 // Mude VERSION a cada atualização dos arquivos pesados (vendor/).
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'esquiva-zona-' + VERSION;
-const FILES = ['./', 'index.html', 'score.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'score.js', 'store.js', 'gallery.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'vendor/vision_bundle.mjs', 'vendor/selfie_segmenter.tflite',
   'vendor/wasm/vision_wasm_internal.js', 'vendor/wasm/vision_wasm_internal.wasm'];

@@ -31,6 +31,20 @@ h2{margin:0;font:800 18px Impact,"Arial Black",sans-serif;text-transform:upperca
 .chk.sm{min-height:40px;padding:6px 12px;font-weight:500;font-size:15px}
 .chk input{width:22px;height:22px;accent-color:var(--y);flex:none}
 .hint{font-size:13px;color:#9a9aa3}
+.ov.gal{display:block;z-index:5;background:#0e0e10}
+.ov.gal[hidden]{display:none}
+.gal-in{width:min(980px,100%);margin:0 auto;display:grid;gap:14px;align-content:start}
+.gal-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gal-top h2{flex:1;font-size:20px}
+.gal-top button,.gal-act button{padding:0 16px}
+.gal-card{display:grid;gap:10px;background:#151519;border:1px solid #2a2a31;border-radius:14px;padding:14px}
+.gal-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.gal-head span{color:#9a9aa3;font-size:14px}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.thumbs img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}
+.gal-act{display:flex;gap:8px;flex-wrap:wrap}.gal-act button{flex:1;min-width:max-content}
+.go.sm{min-height:44px;font-size:17px}
+.ghost.danger{border-color:#7a2a3a;color:#ff8aa0}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+.gal-ph{display:grid;gap:4px;padding:0;border:0;background:none;color:#fff;font:600 14px inherit;text-align:left}
+.gal-ph img,.gal-big{width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:10px;background:#000}
 .col.off .row,.col.off .hint{opacity:.45}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .step{display:flex;align-items:center;border:2px solid #3a3a42;background:#1b1b20;border-radius:10px;overflow:hidden}
@@ -72,6 +86,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       <div class="row"><span>Tempo por rodada</span><div class="seg" id="g-secs" data-key="secs"><button data-v="4">4 s</button><button data-v="5">5 s</button><button data-v="7">7 s</button></div></div>
       <div class="row"><span>Câmera</span><div class="seg" id="g-cam" data-key="cam"><button data-v="environment">Traseira</button><button data-v="user">Frontal</button></div></div>
       <label class="chk"><input type="checkbox" id="o-mirror" data-bool="mirror"> Espelhar imagem (como um espelho)</label>
+      <label class="chk"><input type="checkbox" id="o-savePhotos" data-bool="savePhotos"> Salvar fotos das rodadas</label>
+      <p class="hint">As fotos (com os X e os pontos) ficam só neste aparelho, em pastas por partida, na tela Fotos. Guardo as últimas 30 partidas.</p>
     </div>
     <div class="col">
       <h2>Dificuldade</h2>
@@ -105,12 +121,15 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <footer>
       <button class="go" id="start">Começar</button>
       <button class="ghost fsb" id="mf">⛶ Tela cheia</button>
+      <button class="ghost" id="mp">📷 Fotos</button>
       <div class="msg" id="msg" role="status"></div>
       <p class="tips" id="iosTip" hidden>iPhone: o Safari não tem tela cheia para páginas. Toque em Compartilhar → Adicionar à Tela de Início e abra o jogo pelo ícone.</p>
       <ul class="tips"><li>Deixe a sala bem iluminada e fique a 2 a 4 metros.</li><li>No modo 2 times, cada um fica na sua metade da tela.</li><li>A imagem da câmera é processada só no seu aparelho.</li></ul>
     </footer>
   </div>
 </section>
+
+<section class="ov gal" id="gal" hidden></section>
 
 <section class="ov" id="end" hidden>
   <div class="card">
@@ -123,14 +142,16 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
 <script type="module">
 import { FilesetResolver, ImageSegmenter } from './vendor/vision_bundle.mjs';
-import { sidesFor, makeZones, inZones, scoreSide, presence, SPECIALS, SPECIAL_INFO, SPECIAL_K, pickSpecial, specialZones, PRESETS, OPTION_KEYS, X_RANGES, detectPreset, fixX, xSummary, secsFor, countFor, fracFor, giveVelocity, stepZone } from './score.js';
+import * as store from './store.js';
+import { openGallery } from './gallery.js';
+import { circleFor, circleFill, holdStep, CIRCLE_FILL, HOLD_SECS, matchTitle, sidesFor, makeZones, inZones, scoreSide, SPECIALS, SPECIAL_INFO, SPECIAL_K, pickSpecial, specialZones, PRESETS, OPTION_KEYS, X_RANGES, detectPreset, fixX, xSummary, secsFor, countFor, fracFor, giveVelocity, stepZone } from './score.js';
 
 const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('cv'); let ctx = cv.getContext('2d');
 const ALLOWED = { mode: ['versus', 'solo'], rounds: [5, 8, 10], secs: [4, 5, 7], cam: ['environment', 'user'], preset: ['easy', 'normal', 'hard', 'custom'], spFreq: ['rare', 'medium', 'often'],
   pos: ['body', 'mixed', 'random'], move: ['off', 'slow', 'medium', 'fast'], size: ['fixed', 'shrink', 'grow'] };
-const BOOLS = ['shrinkTime', 'mirror', 'spOn'];
-const cfg = { mode: 'versus', rounds: 8, secs: 5, cam: 'environment', mirror: true, spOn: false, spFreq: 'medium', spList: [...SPECIALS], preset: 'normal', ...PRESETS.normal };
+const BOOLS = ['shrinkTime', 'mirror', 'spOn', 'savePhotos'];
+const cfg = { mode: 'versus', rounds: 8, secs: 5, cam: 'environment', mirror: true, savePhotos: false, spOn: false, spFreq: 'medium', spList: [...SPECIALS], preset: 'normal', ...PRESETS.normal };
 try {   // escolhas salvas no aparelho (validadas)
   const sv = JSON.parse(localStorage.getItem('ez-cfg') || '{}');
   for (const k in ALLOWED) if (ALLOWED[k].includes(sv[k])) cfg[k] = sv[k];
@@ -195,10 +216,13 @@ const fsEl = document.documentElement;
 const canFs = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
 const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 const alreadyFs = matchMedia('(display-mode: fullscreen)').matches;   // app instalado já aberto em tela cheia
+// Travar a orientação só funciona em tela cheia (Chrome/Android) ou no app instalado; no iPhone não existe. Falhar é normal.
+const lockOrient = async k => { try { await screen.orientation?.lock?.(k); } catch {} };
+const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+if (installed) lockOrient('portrait');   // menu em retrato no app instalado
 async function enterFs() {
   if (!canFs || isFs() || alreadyFs) return;
   try { await (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl); } catch {}
-  try { await screen.orientation?.lock?.('landscape'); } catch {}
 }
 async function toggleFs() {
   if (isFs()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {} } else enterFs();
@@ -230,6 +254,7 @@ async function openCamera() {
   mirror = cfg.mirror;   // espelhado nas duas câmeras (opção do menu)
   cv.width = video.videoWidth; cv.height = video.videoHeight;
 }
+video.addEventListener('resize', () => { if (video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; } });   // girou o aparelho com a câmera aberta
 async function loadModel() {
   if (segmenter) return;
   const fs = await FilesetResolver.forVisionTasks('./vendor/wasm');
@@ -241,9 +266,10 @@ async function loadModel() {
 
 $('start').addEventListener('click', async () => {
   const b = $('start'); b.disabled = true;
-  enterFs();   // no mesmo toque do usuário, antes de qualquer espera
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.();   // precisa ser no toque do usuário
   try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.();
+    // tela cheia e paisagem ANTES de abrir a câmera, para a imagem não sair com a proporção errada (espera no máximo 1,5 s)
+    await Promise.race([(async () => { await enterFs(); await lockOrient('landscape'); })(), new Promise(r => setTimeout(r, 1500))]);
     say('Pedindo acesso à câmera…'); await openCamera();
     say('Carregando o detector de pessoas…'); await loadModel();
     try { wake = await navigator.wakeLock?.request('screen'); } catch {}
@@ -252,13 +278,15 @@ $('start').addEventListener('click', async () => {
     say(e.name === 'NotAllowedError' ? 'Permissão da câmera negada. Libere nas configurações do navegador e tente de novo.' : (e.message || 'Não foi possível iniciar.'));
   } finally { b.disabled = false; }
 });
+$('mp').onclick = () => openGallery();
+$('o-savePhotos').addEventListener('change', e => { if (e.target.checked) navigator.storage?.persist?.().catch(() => {}); });   // pede para o navegador não apagar as fotos
 $('again').onclick = () => { $('end').hidden = true; startGame(); };
 $('tomenu').onclick = toMenu;
 $('bx').onclick = toMenu;
 addEventListener('keydown', e => { if (e.key === 'Escape' && G) toMenu(); });
 $('bs').onclick = () => { if (G?.state === 'ready') beginRound(); };
 function toMenu() {
-  G = null; $('end').hidden = true; $('menu').hidden = false; $('bar').hidden = true;
+  G = null; $('end').hidden = true; $('menu').hidden = false; $('bar').hidden = true; lockOrient('portrait');
   stream?.getTracks().forEach(t => t.stop()); stream = null; wake?.release?.(); wake = null;
 }
 
@@ -266,8 +294,28 @@ function toMenu() {
 function startGame() {
   $('menu').hidden = true; $('end').hidden = true; $('bar').hidden = false;
   const sides = sidesFor(cfg.mode, MW);
-  G = { sides, round: 0, special: null, prevSpecial: false, lastPattern: null, total: sides.map(() => 0), state: 'ready', t0: performance.now(), zones: [], res: null, still: null, readySince: 0, lastBeep: -1, rounds: [] };
+  const aspect = cv.width / cv.height;
+  G = { startedAt: Date.now(), circles: sides.map((_, i) => circleFor(i, sides.length, aspect)), hold: sides.map(() => ({ since: null, last: 0 })), shotSaved: false, saveErr: false, sides, round: 0, special: null, prevSpecial: false, lastPattern: null, total: sides.map(() => 0), state: 'ready', t0: performance.now(), zones: [], res: null, still: null, lastBeep: -1, rounds: [] };
   if (!stream) openCamera().then(() => requestAnimationFrame(loop)); else requestAnimationFrame(loop);
+}
+// Foto da rodada: imagem congelada + X + placar + pontos (sem a silhueta colorida).
+function composePhoto() {
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+  const prev = ctx; ctx = c.getContext('2d');
+  try {
+    ctx.drawImage(G.still, 0, 0);
+    G.zones.forEach(zs => zs.forEach(z => drawZone(z, 0)));
+    if (G.special) text('Rodada especial: contato vale o dobro', cv.width / 2, cv.height - 36 * U(), 28, '#ffd400');
+    hud(); drawResults(1);
+  } finally { ctx = prev; }
+  return c;
+}
+function savePhoto() {
+  const round = G.round, pts = G.res.map(r => r.points), special = G.special, started = G.startedAt, mode = cfg.mode, rounds = cfg.rounds;
+  composePhoto().toBlob(async blob => {
+    try { await store.addPhoto({ id: started, title: matchTitle(new Date(started)), mode, rounds }, { round, pts, special, at: Date.now() }, blob); }
+    catch (e) { console.warn(e); if (G) G.saveErr = true; }
+  }, 'image/jpeg', .85);
 }
 function beginRound() {
   G.round++; G.state = 'round'; G.t0 = G.lastT = performance.now(); G.lastBeep = -1;
@@ -283,7 +331,7 @@ function beginRound() {
   beep(440, .2, .25);
 }
 function freeze() {
-  G.state = 'freeze'; G.t0 = performance.now(); shutter();
+  G.state = 'freeze'; G.t0 = performance.now(); G.shotSaved = false; shutter();
   const snap = document.createElement('canvas'); snap.width = cv.width; snap.height = cv.height;
   drawVideo(snap.getContext('2d'), cv.width, cv.height);
   G.still = snap;
@@ -372,6 +420,23 @@ function hud() {
   text(`${Math.max(G.round, 1)}/${cfg.rounds}`, W / 2, 44 * u, 40, '#ffd400');
   if (G.sides.length > 1) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.setLineDash([14 * u, 12 * u]); ctx.lineWidth = 4 * u; ctx.beginPath(); ctx.moveTo(W / 2, 86 * u); ctx.lineTo(W / 2, cv.height); ctx.stroke(); ctx.setLineDash([]); }
 }
+function drawResults(el) {
+  const W = cv.width, H = cv.height, u = U();
+  G.sides.forEach((s, i) => {
+    const cx = ((s.x0 + s.x1) / 2) / MW * W, r = G.res[i], pop = Math.min(1, el / .35);
+    text(r.present ? '+' + r.points : 'Ninguém!', cx, H * .5, (r.present ? 150 : 90) * (.6 + .4 * pop), r.points > 70 ? '#7CFF8A' : r.points > 30 ? '#ffd400' : '#ff5a7a');
+    if (r.present) text(r.hit ? `${Math.round(100 * r.hit / r.person)}% do corpo nos X` : 'Nenhum contato!', cx, H * .5 + 90 * u, 28);
+  });
+}
+function drawCircle(c, prog, col) {
+  const W = cv.width, H = cv.height, u = U(), x = c.cx * W, y = c.cy * H, r = c.r * H, rgb = `rgb(${col})`;
+  ctx.save();
+  ctx.fillStyle = `rgba(${col},.25)`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.setLineDash([10 * u, 8 * u]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4 * u; ctx.stroke(); ctx.setLineDash([]);
+  if (prog > 0) { ctx.strokeStyle = rgb; ctx.lineWidth = 12 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y, r + 10 * u, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke(); }
+  ctx.restore();
+  text('✋', x, y, 56, '#fff', 'center', false);
+}
 function loop(now) {
   if (!G || G.state === 'end') return;
   requestAnimationFrame(loop);
@@ -382,14 +447,15 @@ function loop(now) {
   }
   if (G.state === 'ready') {
     paintMask(mask, null, 120);
-    const ok = G.sides.map(s => presence(mask, MW, MH, s));
-    if (ok.every(Boolean)) { if (!G.readySince) G.readySince = now; } else G.readySince = 0;
+    const aspect = W / H;
+    const secs = G.sides.map((_, i) => holdStep(G.hold[i], circleFill(mask, MW, MH, G.circles[i], aspect) >= CIRCLE_FILL, now));
     hud();
+    G.circles.forEach((c, i) => drawCircle(c, secs[i] / HOLD_SECS, G.sides.length > 1 ? TEAM[i].c : [120, 255, 160]));
     ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, H * .72, W, 150 * u);
-    text(G.sides.length > 1 ? 'Cada time na sua metade, corpo inteiro na tela' : 'Fiquem de corpo inteiro na tela', W / 2, H * .72 + 38 * u, 38);
-    const lbl = G.sides.map((s, i) => (G.sides.length > 1 ? TEAM[i].n + ': ' : '') + (ok[i] ? 'pronto' : 'procurando…')).join('   ·   ');
-    text(lbl, W / 2, H * .72 + 88 * u, 28, '#ffd400');
-    if (G.readySince) { const left = 2 - (now - G.readySince) / 1000; text('Começando em ' + Math.ceil(Math.max(left, 0)), W / 2, H * .72 + 130 * u, 24, '#fff', 'center', false); if (left <= 0) beginRound(); }
+    text(G.sides.length > 1 ? 'Cada time: mão no círculo por 3 segundos' : 'Mão no círculo por 3 segundos', W / 2, H * .72 + 38 * u, 38);
+    const lbl = secs.map((v, i) => (G.sides.length > 1 ? TEAM[i].n + ': ' : '') + (v > 0 ? Math.min(HOLD_SECS, v).toFixed(1) + ' s' : 'esperando a mão')).join('   ·   ');
+    text(lbl, W / 2, H * .72 + 92 * u, 30, '#ffd400');
+    if (secs.every(v => v >= HOLD_SECS)) beginRound();
   } else if (G.state === 'round') {
     const left = G.secs - el, dt = Math.min(.1, (now - G.lastT) / 1000); G.lastT = now;
     if (cfg.move !== 'off') G.zones.forEach((zs, i) => zs.forEach(z => stepZone(z, dt, G.sides[i], MH)));
@@ -412,12 +478,10 @@ function loop(now) {
     if (G.special) text('Rodada especial: contato vale o dobro', W / 2, H - 36 * u, 28, '#ffd400');
     if (el < .25) { ctx.fillStyle = `rgba(255,255,255,${1 - el / .25})`; ctx.fillRect(0, 0, W, H); }
     hud();
-    G.sides.forEach((s, i) => {
-      const cx = ((s.x0 + s.x1) / 2) / MW * W, r = G.res[i], pop = Math.min(1, el / .35);
-      text(r.present ? '+' + r.points : 'Ninguém!', cx, H * .5, (r.present ? 150 : 90) * (.6 + .4 * pop), r.points > 70 ? '#7CFF8A' : r.points > 30 ? '#ffd400' : '#ff5a7a');
-      if (r.present) text(r.hit ? `${Math.round(100 * r.hit / r.person)}% do corpo nos X` : 'Nenhum contato!', cx, H * .5 + 90 * u, 28);
-    });
-    if (el > 3.2) { if (G.round >= cfg.rounds) finish(); else { G.state = 'ready'; G.readySince = 0; G.t0 = now; G.zones = []; } }
+    drawResults(el);
+    if (G.saveErr) text('Não foi possível salvar a foto', W / 2, H - 70 * u, 26, '#ff8aa0');
+    if (cfg.savePhotos && !G.shotSaved && el > .45) { G.shotSaved = true; savePhoto(); }
+    if (el > 3.2) { if (G.round >= cfg.rounds) finish(); else { G.state = 'ready'; G.hold.forEach(h => { h.since = null; }); G.t0 = now; G.zones = []; } }
   }
 }
 </script>

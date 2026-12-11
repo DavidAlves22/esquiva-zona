@@ -170,3 +170,45 @@ export function specialZones(pattern, side, w, h, mask) {
   }
   return [];
 }
+
+// ---------- círculo da mão (começar a rodada) ----------
+export const CIRCLE_R = 0.11;       // raio, fração da altura do quadro
+export const CIRCLE_Y = 0.30;       // altura do centro (abaixo da barra do placar)
+export const CIRCLE_FILL = 0.35;    // fração do círculo coberta pela silhueta para contar como ocupado
+export const HOLD_SECS = 3;
+export const HOLD_GRACE = 0.3;      // falha curta da detecção não zera o anel
+
+// Círculo no canto superior EXTERNO de cada time (solo: canto superior direito). Coordenadas normalizadas (0..1);
+// aspect = largura/altura do quadro.
+export function circleFor(idx, count, aspect = 16 / 9) {
+  const m = CIRCLE_R / aspect + 0.03;
+  return { cx: count > 1 && idx === 0 ? m : 1 - m, cy: CIRCLE_Y, r: CIRCLE_R };
+}
+// Fração do círculo (elipse na grade da máscara) coberta pela silhueta.
+export function circleFill(mask, w, h, c, aspect = w / h) {
+  const cx = c.cx * w, cy = c.cy * h, ry = c.r * h, rx = c.r * h * w / (aspect * h);
+  let tot = 0, on = 0;
+  for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(h - 1, Math.ceil(cy + ry)); y++)
+    for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(w - 1, Math.ceil(cx + rx)); x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / ry;
+      if (dx * dx + dy * dy <= 1) { tot++; if (mask[y * w + x]) on++; }
+    }
+  return tot ? on / tot : 0;
+}
+// Estado do anel: hs = {since, last} (ms). Retorna segundos segurados (0 se solto por mais que a tolerância).
+export function holdStep(hs, occupied, now, grace = HOLD_GRACE) {
+  if (occupied) { if (hs.since == null) hs.since = now; hs.last = now; }
+  else if (hs.since != null && now - hs.last > grace * 1000) hs.since = null;
+  return hs.since == null ? 0 : (now - hs.since) / 1000;
+}
+
+// ---------- fotos ----------
+export const MAX_MATCHES = 30;
+const p2 = n => String(n).padStart(2, '0');
+export function matchTitle(d) { return `Partida ${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; }
+export function fileName(id, round) {
+  const d = new Date(id);
+  return `esquiva-zona_${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}_rodada-${round}.jpg`;
+}
+// ids das partidas a apagar para ficar com as `keep` mais recentes (id = data de início em ms).
+export function pruneList(ids, keep = MAX_MATCHES) { return [...ids].sort((a, b) => b - a).slice(keep); }

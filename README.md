@@ -48,3 +48,20 @@ Opcionais (menu → *Rodadas especiais*, desligadas por padrão). Nelas os X for
 - Chão e Teto se ajustam à altura dos jogadores no início da rodada.
 - **Pontuação:** nas rodadas especiais o contato com os X vale o dobro (pontos = 100 × (1 − 2 × fração do corpo nos X), mínimo 0).
 - Os níveis Fácil, Normal e Difícil não mudam; as rodadas especiais são uma opção separada.
+
+## Começar a rodada: mão no círculo
+Antes de cada rodada (inclusive a primeira), cada time precisa colocar a mão no **círculo do canto superior externo** da sua metade (no modo "todos juntos", o círculo fica no canto superior direito) e **segurar por 3 segundos**. A rodada só começa quando todos os círculos estiverem ocupados ao mesmo tempo. Um anel enche enquanto você segura; se soltar por mais de 0,3 s, volta a zero.
+- A detecção é pela silhueta: qualquer parte do corpo cobrindo cerca de 35% do círculo conta (não distingue mão de outra parte).
+- O botão ▶ no canto da tela pula a espera.
+
+## Orientação da tela
+- Ao tocar em *Começar*, o jogo entra em tela cheia e trava em **paisagem** antes de abrir a câmera. Ao voltar ao menu, trava em **retrato**.
+- O app **instalado** (Android) já abre o menu travado em retrato. No navegador comum, o Android só permite travar em tela cheia.
+- iPhone: o Safari não permite travar a orientação; gire o aparelho manualmente.
+
+## Fotos das rodadas
+Opção *Salvar fotos das rodadas* (desligada por padrão). Cada rodada salva uma foto do instante congelado **com os X, o placar e os pontos, sem a silhueta colorida**.
+- As fotos ficam **só neste aparelho** (IndexedDB), em uma pasta por partida com data e hora ("Partida 11/12/2026 14:32"). Ficam as **últimas 30 partidas**; as mais antigas são apagadas sozinhas.
+- Menu → **📷 Fotos**: lista de pastas, miniaturas e foto grande. Em cada pasta e em cada foto há **Compartilhar** (abre a folha de compartilhamento do celular, de onde dá para salvar na galeria; sem suporte, baixa os arquivos) e **Apagar** (com confirmação). Há também **Apagar todas**.
+- Uma página web não grava sozinha na galeria do sistema: é preciso tocar em *Compartilhar* para salvar lá.
+- iPhone: o Safari pode apagar os dados do app após ~7 dias sem uso, a menos que ele esteja instalado na tela inicial.

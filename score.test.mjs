@@ -170,4 +170,56 @@ t('pontuação com k=2: contato conta o dobro e satura em 0; k=1 inalterado', ()
   const q = blank(); fill(q, 40, 40, 80, 80); const z2 = [{ x: 70, y: 0, w: 40, h: 180 }];   // 25% dentro
   assert.equal(scoreSide(q, w, h, sides[0], z2).points, 75); assert.equal(scoreSide(q, w, h, sides[0], z2, 2).points, 50);
 });
+
+// ---------- círculo da mão ----------
+import { circleFor, circleFill, holdStep, CIRCLE_FILL, HOLD_SECS, CIRCLE_Y, matchTitle, fileName, pruneList, MAX_MATCHES } from './score.js';
+t('círculo: canto superior externo, dentro do quadro, abaixo do placar, no lado certo', () => {
+  for (const asp of [16 / 9, 4 / 3, 9 / 16]) {
+    const a = circleFor(0, 2, asp), b = circleFor(1, 2, asp), s = circleFor(0, 1, asp);
+    for (const c of [a, b, s]) { assert.ok(c.cx - c.r / asp > 0 && c.cx + c.r / asp < 1, 'x'); assert.ok(c.cy - c.r > 0.12 && c.cy + c.r < 0.5, 'y'); }
+    assert.ok(a.cx < 0.5 && b.cx > 0.5 && s.cx > 0.5);          // time 0 à esquerda, time 1 e solo à direita
+    assert.ok(Math.abs(a.cx - (1 - b.cx)) < 1e-9);               // simétricos
+  }
+});
+t('circleFill: vazio=0, cheio=1, metade≈0.5, só fora do círculo=0', () => {
+  const c = circleFor(0, 2), m = blank();
+  assert.equal(circleFill(m, w, h, c), 0);
+  fill(m, 0, 0, w, h); assert.equal(circleFill(m, w, h, c), 1);
+  const m2 = blank(); fill(m2, 0, 0, Math.round(c.cx * w), h); const f = circleFill(m2, w, h, c); assert.ok(f > 0.45 && f < 0.55, 'metade ' + f);
+  const m3 = blank(); fill(m3, 150, 100, 200, 170); assert.equal(circleFill(m3, w, h, c), 0);   // corpo no meio do quadro, longe do círculo
+});
+t('circleFill: mão levantada no círculo passa do limite; fragmento pequeno não', () => {
+  const c = circleFor(0, 2), px = c.cx * w, py = c.cy * h;
+  const small = blank(); fill(small, Math.round(px - 4), Math.round(py - 5), Math.round(px + 4), Math.round(py + 5));      // ruído/dedo isolado
+  assert.ok(circleFill(small, w, h, c) < CIRCLE_FILL, 'fragmento ' + circleFill(small, w, h, c));
+  const hand = blank(); fill(hand, Math.round(px - 12), Math.round(py - 14), Math.round(px + 12), Math.round(py + 14));    // mão ~24x28 px na grade
+  assert.ok(circleFill(hand, w, h, c) >= CIRCLE_FILL, 'mão ' + circleFill(hand, w, h, c));
+});
+t('holdStep: conta 3 s, zera ao soltar, tolera falha curta', () => {
+  const hs = { since: null, last: 0 };
+  assert.equal(holdStep(hs, false, 0), 0);
+  holdStep(hs, true, 1000); assert.equal(holdStep(hs, true, 2500), 1.5); assert.ok(holdStep(hs, true, 4000) >= HOLD_SECS);
+  assert.equal(holdStep(hs, false, 4100) > 0, true);                // falha de 0,1 s: mantém
+  assert.equal(holdStep(hs, true, 4200), 3.2);                      // voltou: continua contando
+  assert.equal(holdStep(hs, false, 4300), 3.3); assert.equal(holdStep(hs, false, 4600), 0);   // solto por 0,4 s: zera
+  assert.equal(holdStep(hs, true, 5000), 0);                        // recomeça do zero
+});
+t('dois times: só começa quando AMBOS seguraram 3 s', () => {
+  const hs = [{ since: null, last: 0 }, { since: null, last: 0 }], occ = [true, false];
+  let ready = false; for (let t0 = 0; t0 <= 5000; t0 += 100) { const p = hs.map((x, i) => holdStep(x, occ[i], t0)); ready = ready || p.every(v => v >= HOLD_SECS); }
+  assert.equal(ready, false);
+  occ[1] = true; let startAt = null; for (let t0 = 5000; t0 <= 10000; t0 += 100) { const p = hs.map((x, i) => holdStep(x, occ[i], t0)); if (startAt === null && p.every(v => v >= HOLD_SECS)) startAt = t0; }
+  assert.equal(startAt, 8000);                                      // 3 s depois de o segundo time entrar
+});
+// ---------- fotos ----------
+t('título e nome do arquivo com data e hora', () => {
+  const d = new Date(2026, 11, 11, 14, 5);
+  assert.equal(matchTitle(d), 'Partida 11/12/2026 14:05');
+  assert.equal(fileName(d.getTime(), 3), 'esquiva-zona_2026-12-11_14-05_rodada-3.jpg');
+});
+t('pruneList mantém as 30 mais recentes e devolve as mais antigas', () => {
+  const ids = Array.from({ length: 35 }, (_, i) => 1000 + i * 10);   // 1000..1340
+  const del = pruneList(ids); assert.equal(del.length, 5); assert.deepEqual(del.sort((a, b) => a - b), [1000, 1010, 1020, 1030, 1040]);
+  assert.deepEqual(pruneList(ids.slice(0, 30)), []); assert.equal(MAX_MATCHES, 30);
+});
 console.log(n + ' testes passaram (total)');
