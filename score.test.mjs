@@ -23,4 +23,54 @@ t('zonas caem sobre a pessoa (força a se mexer)', () => {
   for (const z of makeZones(m, w, h, sides[1], 3)) { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; assert.ok(cx > 170 && cx < 300 && cy > 20 && cy < 180); }
 });
 t('número de zonas cresce até 4', () => { assert.deepEqual([0, 3, 6, 9].map(zoneCount), [2, 3, 4, 4]); });
-console.log(n + ' testes passaram');
+
+// ---------- dificuldade ----------
+import { PRESETS, detectPreset, secsFor, countFor, fracFor, giveVelocity, stepZone, ZONE_FRAC, SPEEDS } from './score.js';
+t('compat: makeZones sem opções = tamanho e posição de antes', () => {
+  const m = blank(); fill(m, 200, 30, 300, 170); const zs = makeZones(m, w, h, sides[1], 3);
+  assert.ok(zs.every(z => z.w === Math.round(h * ZONE_FRAC) && z.h === z.w));
+});
+t('Normal = jogo original (contagem 2,2,2,3,3,3,4,4; tempo e tamanho fixos)', () => {
+  const p = PRESETS.normal;
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(r => countFor(r, p.moreX)), [2, 2, 2, 3, 3, 3, 4, 4]);
+  for (const r of [1, 5, 8]) { assert.equal(secsFor(5, r, p.shrinkTime), 5); assert.equal(fracFor(r, 8, p.size), ZONE_FRAC); }
+});
+t('Fácil: sempre 2 X', () => { assert.deepEqual([1, 4, 8].map(r => countFor(r, PRESETS.easy.moreX)), [2, 2, 2]); });
+t('tempo encurta 0,3 s por rodada com piso de 2,5 s', () => {
+  assert.equal(secsFor(5, 1, true), 5); assert.ok(Math.abs(secsFor(5, 8, true) - 2.9) < 1e-9);
+  assert.equal(secsFor(5, 20, true), 2.5); assert.equal(secsFor(4, 10, true), 2.5); assert.equal(secsFor(7, 3, false), 7);
+});
+t('tamanho: diminui/aumenta de forma linear e limitada', () => {
+  assert.equal(fracFor(1, 8, 'shrink'), ZONE_FRAC); assert.ok(Math.abs(fracFor(8, 8, 'shrink') - 0.11) < 1e-9);
+  assert.ok(Math.abs(fracFor(8, 8, 'grow') - 0.30) < 1e-9); assert.equal(fracFor(1, 1, 'grow'), ZONE_FRAC);
+});
+t('posição: random e mixed ficam no lado; mixed alterna corpo/aleatório', () => {
+  const m = blank(); fill(m, 200, 30, 300, 170);
+  for (let i = 0; i < 300; i++) for (const pos of ['random', 'mixed', 'body']) for (const z of makeZones(m, w, h, sides[1], 4, Math.random, { pos, frac: 0.3 })) {
+    assert.ok(z.x >= 160 && z.x + z.w <= 320 && z.y >= 0 && z.y + z.h <= h);
+  }
+  // com rng fixo e pessoa só na direita-baixo, zonas 'body' ficam perto da pessoa e 'random' pode não ficar
+  let seq = 0; const rng = () => [0.01, 0.01, 0.5, 0.5][seq++ % 4];
+  const zs = makeZones(m, w, h, sides[0], 2, rng, { pos: 'mixed' });  // pessoa só no lado 1: lado 0 cai em aleatório
+  assert.equal(zs.length, 2);
+});
+t('movimento: velocidade conforme o nível e nunca sai do lado (2000 passos x 50 zonas)', () => {
+  for (const lvl of ['slow', 'medium', 'fast']) {
+    const zs = makeZones(null, w, h, sides[1], 4); giveVelocity(zs, lvl, h);
+    for (const z of zs) assert.ok(Math.abs(Math.hypot(z.vx, z.vy) - SPEEDS[lvl] * h) < 1e-6);
+    for (let i = 0; i < 2000; i++) for (const z of zs) { stepZone(z, 1 / 30, sides[1], h); assert.ok(z.x >= 160 - 1e-9 && z.x + z.w <= 320 + 1e-9 && z.y >= -1e-9 && z.y + z.h <= h + 1e-9); }
+  }
+  const z = { x: 0, y: 0, w: 10, h: 10, vx: 0, vy: 0 }; stepZone(z, 1, sides[0], h); assert.deepEqual([z.x, z.y], [0, 0]);   // parado fica parado
+});
+t('movimento: a pontuação usa a posição no instante (zona fora = 100, dentro = 0)', () => {
+  const m = blank(); fill(m, 40, 40, 80, 80);
+  const z = { x: 120, y: 40, w: 40, h: 40, vx: -40, vy: 0 };
+  assert.equal(scoreSide(m, w, h, sides[0], [z]).points, 100);
+  stepZone(z, 2, sides[0], h);  // x=40
+  assert.equal(scoreSide(m, w, h, sides[0], [z]).points, 0);
+});
+t('detectPreset reconhece os níveis e Personalizado', () => {
+  assert.equal(detectPreset({ ...PRESETS.hard }), 'hard'); assert.equal(detectPreset({ ...PRESETS.normal }), 'normal');
+  assert.equal(detectPreset({ ...PRESETS.normal, move: 'fast' }), 'custom');
+});
+console.log(n + ' testes passaram (total)');
