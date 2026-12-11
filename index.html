@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Esquiva Zona</title>
+<meta name="claude:search" content="Jogo de movimento para 1 ou 2 times: a câmera do celular detecta o corpo dos jogadores, aparecem zonas proibidas marcadas com X, o tempo acaba, o jogo tira uma foto e dá pontos conforme a silhueta ficou fora das zonas. Visual de fita de perigo amarela e preta. Parecido com jogos de esquivar com o corpo na TV.">
+<style>
+:root{--y:#ffd400;--k:#0e0e10;--r:#ff2d55;--a:#22d3ee;--o:#ff9f1c;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--k);color:#fff;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:manipulation}
+canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px 16px;background:repeating-linear-gradient(-45deg,#0e0e10 0 22px,#17171a 22px 44px);overflow:auto}
+.ov[hidden]{display:none}
+.card{width:min(520px,100%);display:grid;gap:14px}
+h1{margin:0;font:900 clamp(40px,11vw,68px)/.95 Impact,"Arial Black",sans-serif;text-transform:uppercase;color:var(--y);letter-spacing:.01em}
+h1 b{color:var(--r)}
+p{margin:0;color:#c9c9d0}
+.row{display:grid;gap:6px}
+.row>span{font-weight:700;font-size:14px;color:#fff}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{flex:1;min-height:46px;border:2px solid #3a3a42;background:#1b1b20;color:#fff;border-radius:10px;font:600 16px inherit;padding:8px 12px}
+.seg button[aria-pressed=true]{border-color:var(--y);background:#2a2600;color:var(--y)}
+.go{min-height:56px;border:0;border-radius:12px;background:var(--y);color:#111;font:900 22px Impact,"Arial Black",sans-serif;text-transform:uppercase;letter-spacing:.03em}
+.go:disabled{opacity:.6}
+.ghost{min-height:44px;border:2px solid #3a3a42;background:transparent;color:#fff;border-radius:10px;font:600 16px inherit}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.msg{min-height:20px;color:var(--o);font-size:14px}
+.tips{font-size:14px;color:#9a9aa3;padding-left:18px;margin:0}
+#bar{position:fixed;top:max(8px,env(safe-area-inset-top));left:8px;display:flex;gap:8px;z-index:3}
+#bar button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#000a;color:#fff;font:700 18px inherit;backdrop-filter:blur(6px)}
+#bar[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="cv" width="1280" height="720"></canvas>
+<div id="bar" hidden><button id="bx" aria-label="Sair">✕</button><button id="bs" aria-label="Pular espera">▶</button></div>
+
+<section class="ov" id="menu">
+  <div class="card">
+    <h1>Esquiva <b>Zona</b></h1>
+    <p>Apoie o celular deitado, de frente para os jogadores, e espelhe a tela na TV. Quando o tempo acabar, o jogo tira a foto: quanto menos corpo dentro dos X, mais pontos.</p>
+    <div class="row"><span>Jogadores</span><div class="seg" id="g-mode"><button data-v="versus" aria-pressed="true">2 times</button><button data-v="solo" aria-pressed="false">Todos juntos</button></div></div>
+    <div class="row"><span>Rodadas</span><div class="seg" id="g-rounds"><button data-v="5" aria-pressed="false">5</button><button data-v="8" aria-pressed="true">8</button><button data-v="10" aria-pressed="false">10</button></div></div>
+    <div class="row"><span>Tempo por rodada</span><div class="seg" id="g-secs"><button data-v="4" aria-pressed="false">4 s</button><button data-v="5" aria-pressed="true">5 s</button><button data-v="7" aria-pressed="false">7 s</button></div></div>
+    <div class="row"><span>Câmera</span><div class="seg" id="g-cam"><button data-v="environment" aria-pressed="true">Traseira</button><button data-v="user" aria-pressed="false">Frontal</button></div></div>
+    <button class="go" id="start">Começar</button>
+    <div class="msg" id="msg" role="status"></div>
+    <ul class="tips"><li>Deixe a sala bem iluminada e fique a 2 a 4 metros.</li><li>No modo 2 times, cada um fica na sua metade da tela.</li><li>A imagem da câmera é processada só no seu aparelho.</li></ul>
+  </div>
+</section>
+
+<section class="ov" id="end" hidden>
+  <div class="card">
+    <h1 id="end-t">Fim</h1>
+    <p id="end-s"></p>
+    <button class="go" id="again">Jogar de novo</button>
+    <button class="ghost" id="tomenu">Voltar ao menu</button>
+  </div>
+</section>
+
+<script type="module">
+import { FilesetResolver, ImageSegmenter } from './vendor/vision_bundle.mjs';
+import { sidesFor, zoneCount, makeZones, inZones, scoreSide, presence } from './score.js';
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const cfg = { mode: 'versus', rounds: 8, secs: 5, cam: 'environment' };
+const MW = 320, MH = 180;                  // resolução da análise
+const small = document.createElement('canvas'); small.width = MW; small.height = MH;
+const sctx = small.getContext('2d', { willReadFrequently: true });
+const tint = document.createElement('canvas'); tint.width = MW; tint.height = MH;
+const tctx = tint.getContext('2d'); const timg = tctx.createImageData(MW, MH);
+const video = document.createElement('video'); video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
+let segmenter = null, stream = null, mirror = false, audio = null, wake = null;
+let mask = new Uint8Array(MW * MH), maskAge = 0;
+const TEAM = [{ n: 'AZUL', c: [34, 211, 238] }, { n: 'LARANJA', c: [255, 159, 28] }];
+let G = null;   // estado da partida
+
+// ---------- menu ----------
+for (const [id, key] of [['g-mode', 'mode'], ['g-rounds', 'rounds'], ['g-secs', 'secs'], ['g-cam', 'cam']]) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of $(id).children) x.setAttribute('aria-pressed', x === b);
+    cfg[key] = key === 'rounds' || key === 'secs' ? +b.dataset.v : b.dataset.v;
+  });
+}
+const say = t => $('msg').textContent = t;
+
+// ---------- som ----------
+function beep(f = 660, d = .12, v = .25, type = 'square') {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = f; g.gain.value = v;
+  g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + d);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + d);
+}
+const shutter = () => { beep(1800, .05, .3, 'sawtooth'); setTimeout(() => beep(900, .12, .3, 'sawtooth'), 60); };
+
+// ---------- câmera e modelo ----------
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador não libera a câmera. Abra o jogo por HTTPS (ou localhost).');
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: cfg.cam }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  video.srcObject = stream; await video.play();
+  await new Promise(r => video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true }));
+  const s = stream.getVideoTracks()[0].getSettings();
+  mirror = s.facingMode ? s.facingMode === 'user' : cfg.cam === 'user';
+  cv.width = video.videoWidth; cv.height = video.videoHeight;
+}
+async function loadModel() {
+  if (segmenter) return;
+  const fs = await FilesetResolver.forVisionTasks('./vendor/wasm');
+  const mk = delegate => ImageSegmenter.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: './vendor/selfie_segmenter.tflite', delegate },
+    runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false });
+  try { segmenter = await mk('GPU'); } catch { segmenter = await mk('CPU'); }
+}
+
+$('start').addEventListener('click', async () => {
+  const b = $('start'); b.disabled = true;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.();
+    say('Pedindo acesso à câmera…'); await openCamera();
+    say('Carregando o detector de pessoas…'); await loadModel();
+    try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+    say(''); startGame();
+  } catch (e) {
+    say(e.name === 'NotAllowedError' ? 'Permissão da câmera negada. Libere nas configurações do navegador e tente de novo.' : (e.message || 'Não foi possível iniciar.'));
+  } finally { b.disabled = false; }
+});
+$('again').onclick = () => { $('end').hidden = true; startGame(); };
+$('tomenu').onclick = toMenu;
+$('bx').onclick = toMenu;
+addEventListener('keydown', e => { if (e.key === 'Escape' && G) toMenu(); });
+$('bs').onclick = () => { if (G?.state === 'ready') beginRound(); };
+function toMenu() {
+  G = null; $('end').hidden = true; $('menu').hidden = false; $('bar').hidden = true;
+  stream?.getTracks().forEach(t => t.stop()); stream = null; wake?.release?.(); wake = null;
+}
+
+// ---------- partida ----------
+function startGame() {
+  $('menu').hidden = true; $('end').hidden = true; $('bar').hidden = false;
+  const sides = sidesFor(cfg.mode, MW);
+  G = { sides, round: 0, total: sides.map(() => 0), state: 'ready', t0: performance.now(), zones: [], res: null, still: null, readySince: 0, lastBeep: -1, rounds: [] };
+  if (!stream) openCamera().then(() => requestAnimationFrame(loop)); else requestAnimationFrame(loop);
+}
+function beginRound() {
+  G.round++; G.state = 'round'; G.t0 = performance.now(); G.lastBeep = -1;
+  G.zones = G.sides.map(s => makeZones(mask, MW, MH, s, zoneCount(G.round - 1)));
+  beep(440, .2, .25);
+}
+function freeze() {
+  G.state = 'freeze'; G.t0 = performance.now(); shutter();
+  const snap = document.createElement('canvas'); snap.width = cv.width; snap.height = cv.height;
+  drawVideo(snap.getContext('2d'), cv.width, cv.height);
+  G.still = snap;
+  G.frozenMask = mask.slice();
+  G.res = G.sides.map((s, i) => scoreSide(G.frozenMask, MW, MH, s, G.zones[i]));
+  G.res.forEach((r, i) => G.total[i] += r.points);
+  G.rounds.push(G.res.map(r => r.points));
+  setTimeout(() => beep(r2f(G.res), .25, .25, 'triangle'), 500);
+}
+const r2f = res => 400 + 6 * Math.max(...res.map(r => r.points));
+function finish() {
+  G.state = 'end'; $('bar').hidden = true; $('end').hidden = false;
+  const [a, b] = G.total;
+  if (G.sides.length === 1) {
+    $('end-t').textContent = a + ' pontos';
+    $('end-s').textContent = `Melhor rodada: ${Math.max(...G.rounds.map(r => r[0]))}. Média: ${Math.round(a / G.rounds.length)} por rodada.`;
+  } else {
+    $('end-t').textContent = a === b ? 'Empate!' : `Time ${TEAM[a > b ? 0 : 1].n} venceu!`;
+    $('end-s').textContent = `Azul ${a} × ${b} Laranja, em ${G.rounds.length} rodadas.`;
+  }
+  beep(523, .15, .25); setTimeout(() => beep(659, .15, .25), 150); setTimeout(() => beep(784, .3, .25), 300);
+}
+
+// ---------- detecção ----------
+let lastTs = 0, busy = false;
+function drawVideo(c, w, h) {
+  c.save(); if (mirror) { c.translate(w, 0); c.scale(-1, 1); } c.drawImage(video, 0, 0, w, h); c.restore();
+}
+function segment(now) {
+  if (!segmenter || busy || video.readyState < 2 || now <= lastTs) return;
+  busy = true; lastTs = now;
+  drawVideo(sctx, MW, MH);
+  try {
+    segmenter.segmentForVideo(small, now, r => {
+      const a = r.confidenceMasks?.[0]?.getAsFloat32Array();
+      if (a && a.length === mask.length) { for (let i = 0; i < a.length; i++) mask[i] = a[i] > .5 ? 1 : 0; maskAge = now; }
+    });
+  } catch (e) { console.warn(e); }
+  busy = false;
+}
+
+// ---------- desenho ----------
+const U = () => cv.height / 720;
+function paintMask(m, zones, alpha = 150) {
+  const d = timg.data;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    const i = y * MW + x, o = i * 4;
+    if (!m[i]) { d[o + 3] = 0; continue; }
+    let col = [255, 255, 255];
+    if (G.sides.length > 1) col = TEAM[x < MW >> 1 ? 0 : 1].c;
+    else col = [120, 255, 160];
+    const si = G.sides.length > 1 ? (x < MW >> 1 ? 0 : 1) : 0;
+    if (zones && inZones(zones[si], x, y)) col = [255, 45, 85];
+    d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = alpha;
+  }
+  tctx.putImageData(timg, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(tint, 0, 0, cv.width, cv.height);
+}
+function drawZone(z, t) {
+  const k = cv.width / MW, u = U(), x = z.x * k, y = z.y * (cv.height / MH), w = z.w * k, h = z.h * (cv.height / MH);
+  const pulse = 1 + .04 * Math.sin(t / 120);
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(pulse, pulse); ctx.translate(-w / 2, -h / 2);
+  ctx.fillStyle = 'rgba(255,45,85,.28)'; ctx.fillRect(0, 0, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+  ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 14 * u;
+  for (let i = -h; i < w + h; i += 36 * u) { ctx.beginPath(); ctx.moveTo(i, h); ctx.lineTo(i + h, 0); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,45,85,.55)'; ctx.fillRect(10 * u, 10 * u, w - 20 * u, h - 20 * u); ctx.restore();
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 5 * u; ctx.strokeRect(0, 0, w, h);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 16 * u; ctx.lineCap = 'round';
+  const p = w * .28; ctx.beginPath(); ctx.moveTo(p, p); ctx.lineTo(w - p, h - p); ctx.moveTo(w - p, p); ctx.lineTo(p, h - p); ctx.stroke();
+  ctx.restore();
+}
+function text(t, x, y, size, color = '#fff', align = 'center', stroke = true) {
+  const u = U(); ctx.font = `900 ${size * u}px Impact,"Arial Black",sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke) { ctx.lineWidth = size * u * .14; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = color; ctx.fillText(t, x, y);
+}
+function hud() {
+  const W = cv.width, u = U();
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, 86 * u);
+  if (G.sides.length > 1) {
+    text(G.total[0], W * .3, 44 * u, 62, `rgb(${TEAM[0].c})`);
+    text(G.total[1], W * .7, 44 * u, 62, `rgb(${TEAM[1].c})`);
+    text(TEAM[0].n, W * .3 - 130 * u, 44 * u, 20, '#fff', 'right', false); text(TEAM[1].n, W * .7 + 130 * u, 44 * u, 20, '#fff', 'left', false);
+  } else text(G.total[0] + ' pts', W * .3, 44 * u, 62, '#ffd400');
+  text(`${Math.max(G.round, 1)}/${cfg.rounds}`, W / 2, 44 * u, 40, '#ffd400');
+  if (G.sides.length > 1) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.setLineDash([14 * u, 12 * u]); ctx.lineWidth = 4 * u; ctx.beginPath(); ctx.moveTo(W / 2, 86 * u); ctx.lineTo(W / 2, cv.height); ctx.stroke(); ctx.setLineDash([]); }
+}
+function loop(now) {
+  if (!G || G.state === 'end') return;
+  requestAnimationFrame(loop);
+  const W = cv.width, H = cv.height, u = U(), el = (now - G.t0) / 1000;
+  if (G.state !== 'freeze') { segment(now); drawVideo(ctx, W, H); }
+  else {
+    ctx.drawImage(G.still, 0, 0);
+  }
+  if (G.state === 'ready') {
+    paintMask(mask, null, 120);
+    const ok = G.sides.map(s => presence(mask, MW, MH, s));
+    if (ok.every(Boolean)) { if (!G.readySince) G.readySince = now; } else G.readySince = 0;
+    hud();
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, H * .72, W, 150 * u);
+    text(G.sides.length > 1 ? 'Cada time na sua metade, corpo inteiro na tela' : 'Fiquem de corpo inteiro na tela', W / 2, H * .72 + 38 * u, 38);
+    const lbl = G.sides.map((s, i) => (G.sides.length > 1 ? TEAM[i].n + ': ' : '') + (ok[i] ? 'pronto' : 'procurando…')).join('   ·   ');
+    text(lbl, W / 2, H * .72 + 88 * u, 28, '#ffd400');
+    if (G.readySince) { const left = 2 - (now - G.readySince) / 1000; text('Começando em ' + Math.ceil(Math.max(left, 0)), W / 2, H * .72 + 130 * u, 24, '#fff', 'center', false); if (left <= 0) beginRound(); }
+  } else if (G.state === 'round') {
+    const left = cfg.secs - el;
+    paintMask(mask, G.zones, 130);
+    G.zones.forEach(zs => zs.forEach(z => drawZone(z, now)));
+    hud();
+    const n = Math.ceil(Math.max(left, 0));
+    if (n !== G.lastBeep && n <= 3 && n > 0) { beep(880, .1, .25); }
+    G.lastBeep = n;
+    text(n > 0 ? n : '', W / 2, H * .5, 220 * (1 + .08 * (left % 1)), 'rgba(255,255,255,.85)');
+    text('DESVIE DOS X!', W / 2, H - 40 * u, 34, '#ffd400');
+    if (left <= 0) freeze();
+  } else if (G.state === 'freeze') {
+    paintMask(G.frozenMask, G.zones, 170);
+    G.zones.forEach(zs => zs.forEach(z => drawZone(z, 0)));
+    if (el < .25) { ctx.fillStyle = `rgba(255,255,255,${1 - el / .25})`; ctx.fillRect(0, 0, W, H); }
+    hud();
+    G.sides.forEach((s, i) => {
+      const cx = ((s.x0 + s.x1) / 2) / MW * W, r = G.res[i], pop = Math.min(1, el / .35);
+      text(r.present ? '+' + r.points : 'Ninguém!', cx, H * .5, (r.present ? 150 : 90) * (.6 + .4 * pop), r.points > 70 ? '#7CFF8A' : r.points > 30 ? '#ffd400' : '#ff5a7a');
+      if (r.present) text(r.hit ? `${Math.round(100 * r.hit / r.person)}% do corpo nos X` : 'Nenhum contato!', cx, H * .5 + 90 * u, 28);
+    });
+    if (el > 3.2) { if (G.round >= cfg.rounds) finish(); else { G.state = 'ready'; G.readySince = 0; G.t0 = now; G.zones = []; } }
+  }
+}
+</script>
+</body>
+</html>
