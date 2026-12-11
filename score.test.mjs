@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { makeZones, scoreSide, sidesFor, presence, zoneCount } from './score.js';
+import { makeZones, scoreSide, sidesFor, presence } from './score.js';
 const w = 320, h = 180, sides = sidesFor('versus', w);
 const blank = () => new Uint8Array(w * h);
 const fill = (m, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; };
@@ -22,20 +22,19 @@ t('zonas caem sobre a pessoa (força a se mexer)', () => {
   const m = blank(); fill(m, 200, 30, 300, 170);
   for (const z of makeZones(m, w, h, sides[1], 3)) { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; assert.ok(cx > 170 && cx < 300 && cy > 20 && cy < 180); }
 });
-t('número de zonas cresce até 4', () => { assert.deepEqual([0, 3, 6, 9].map(zoneCount), [2, 3, 4, 4]); });
 
 // ---------- dificuldade ----------
-import { PRESETS, detectPreset, secsFor, countFor, fracFor, giveVelocity, stepZone, ZONE_FRAC, SPEEDS } from './score.js';
+import { xSummary, fixX, PRESETS, detectPreset, secsFor, countFor, fracFor, giveVelocity, stepZone, ZONE_FRAC, SPEEDS } from './score.js';
 t('compat: makeZones sem opções = tamanho e posição de antes', () => {
   const m = blank(); fill(m, 200, 30, 300, 170); const zs = makeZones(m, w, h, sides[1], 3);
   assert.ok(zs.every(z => z.w === Math.round(h * ZONE_FRAC) && z.h === z.w));
 });
 t('Normal = jogo original (contagem 2,2,2,3,3,3,4,4; tempo e tamanho fixos)', () => {
   const p = PRESETS.normal;
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(r => countFor(r, p.moreX)), [2, 2, 2, 3, 3, 3, 4, 4]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(r => countFor(r, p)), [2, 2, 2, 3, 3, 3, 4, 4]);
   for (const r of [1, 5, 8]) { assert.equal(secsFor(5, r, p.shrinkTime), 5); assert.equal(fracFor(r, 8, p.size), ZONE_FRAC); }
 });
-t('Fácil: sempre 2 X', () => { assert.deepEqual([1, 4, 8].map(r => countFor(r, PRESETS.easy.moreX)), [2, 2, 2]); });
+t('Fácil: sempre 2 X', () => { assert.deepEqual([1, 4, 8].map(r => countFor(r, PRESETS.easy)), [2, 2, 2]); });
 t('tempo encurta 0,3 s por rodada com piso de 2,5 s', () => {
   assert.equal(secsFor(5, 1, true), 5); assert.ok(Math.abs(secsFor(5, 8, true) - 2.9) < 1e-9);
   assert.equal(secsFor(5, 20, true), 2.5); assert.equal(secsFor(4, 10, true), 2.5); assert.equal(secsFor(7, 3, false), 7);
@@ -72,5 +71,29 @@ t('movimento: a pontuação usa a posição no instante (zona fora = 100, dentro
 t('detectPreset reconhece os níveis e Personalizado', () => {
   assert.equal(detectPreset({ ...PRESETS.hard }), 'hard'); assert.equal(detectPreset({ ...PRESETS.normal }), 'normal');
   assert.equal(detectPreset({ ...PRESETS.normal, move: 'fast' }), 'custom');
+});
+
+// ---------- quantidade configurável ----------
+t('quantidade: regra início + 1 a cada N, limitada pelo máximo', () => {
+  const seq = (c, n = 10) => Array.from({ length: n }, (_, i) => countFor(i + 1, c));
+  assert.deepEqual(seq({ xStart: 1, xMax: 3, xEvery: 2 }), [1, 1, 2, 2, 3, 3, 3, 3, 3, 3]);
+  assert.deepEqual(seq({ xStart: 3, xMax: 3, xEvery: 1 }), [3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
+  assert.deepEqual(seq({ xStart: 2, xMax: 6, xEvery: 1 }, 6), [2, 3, 4, 5, 6, 6]);
+  assert.deepEqual(seq({ xStart: 2, xMax: 4, xEvery: 5 }, 10), [2, 2, 2, 2, 2, 3, 3, 3, 3, 3]);
+  assert.equal(countFor(9, { xStart: 5, xMax: 2, xEvery: 3 }), 5);   // máximo menor que o início: vale o início
+});
+t('resumo da quantidade', () => {
+  assert.equal(xSummary(PRESETS.normal, 8), 'Rodadas 1–3: 2 X · 4–6: 3 X · 7–8: 4 X');
+  assert.equal(xSummary(PRESETS.easy, 5), 'Rodadas 1–5: 2 X');
+  assert.equal(xSummary({ xStart: 1, xMax: 3, xEvery: 1 }, 3), 'Rodadas 1: 1 X · 2: 2 X · 3: 3 X');
+});
+t('fixX mantém início <= máximo', () => {
+  assert.deepEqual(fixX({ xStart: 5, xMax: 3 }, 'xStart'), { xStart: 5, xMax: 5 });
+  assert.deepEqual(fixX({ xStart: 5, xMax: 3 }, 'xMax'), { xStart: 3, xMax: 3 });
+  assert.deepEqual(fixX({ xStart: 2, xMax: 4 }, 'xStart'), { xStart: 2, xMax: 4 });
+});
+t('níveis prontos: início<=máximo e dentro dos limites; Personalizado se mexer na quantidade', () => {
+  for (const p of Object.values(PRESETS)) { assert.ok(p.xStart <= p.xMax && p.xMax <= 6 && p.xEvery >= 1); }
+  assert.equal(detectPreset({ ...PRESETS.normal, xMax: 5 }), 'custom');
 });
 console.log(n + ' testes passaram (total)');

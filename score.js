@@ -8,8 +8,6 @@ export function sidesFor(mode, w) {
   return mode === 'solo' ? [{ x0: 0, x1: w }] : [{ x0: 0, x1: w >> 1 }, { x0: w >> 1, x1: w }];
 }
 
-export function zoneCount(round) { return Math.min(4, 2 + Math.floor(round / 3)); }
-
 // Sorteia zonas. opts.frac = lado da zona (fração da altura); opts.pos = 'body' | 'mixed' | 'random'.
 // 'body': centradas em pixels de pessoa (obriga a se mexer). 'mixed': as de índice ímpar são aleatórias.
 // Sem pessoa detectada, cai para posição aleatória no lado.
@@ -36,11 +34,12 @@ export function makeZones(mask, w, h, side, count, rng = Math.random, opts = {})
 
 // ---------- dificuldade ----------
 export const PRESETS = {
-  easy:   { shrinkTime: false, moreX: false, pos: 'body',  move: 'off',  size: 'fixed' },
-  normal: { shrinkTime: false, moreX: true,  pos: 'body',  move: 'off',  size: 'fixed' },   // = jogo original
-  hard:   { shrinkTime: true,  moreX: true,  pos: 'mixed', move: 'slow', size: 'fixed' },
+  easy:   { shrinkTime: false, xStart: 2, xMax: 2, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed' },
+  normal: { shrinkTime: false, xStart: 2, xMax: 4, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed' },   // = jogo original
+  hard:   { shrinkTime: true,  xStart: 2, xMax: 4, xEvery: 3, pos: 'mixed', move: 'slow', size: 'fixed' },
 };
-export const OPTION_KEYS = ['shrinkTime', 'moreX', 'pos', 'move', 'size'];
+export const OPTION_KEYS = ['shrinkTime', 'xStart', 'xMax', 'xEvery', 'pos', 'move', 'size'];
+export const X_RANGES = { xStart: [1, 6], xMax: [1, 6], xEvery: [1, 5] };
 export function detectPreset(c) {
   for (const [n, p] of Object.entries(PRESETS)) if (OPTION_KEYS.every(k => c[k] === p[k])) return n;
   return 'custom';
@@ -51,7 +50,25 @@ export const TIME_STEP = 0.3, TIME_FLOOR = 2.5;
 export function secsFor(base, round, shrinkTime) {
   return shrinkTime ? Math.max(Math.min(base, TIME_FLOOR), base - TIME_STEP * (round - 1)) : base;
 }
-export function countFor(round, moreX) { return moreX ? zoneCount(round - 1) : 2; }
+// Quantidade de X por lado na rodada (1, 2, 3...): começa em xStart, +1 a cada xEvery rodadas, até xMax.
+export function countFor(round, c) {
+  const max = Math.max(c.xMax, c.xStart);
+  return Math.min(max, c.xStart + Math.floor((round - 1) / c.xEvery));
+}
+// Texto-resumo, ex.: "Rodadas 1–3: 2 X · 4–6: 3 X · 7–8: 4 X"
+export function xSummary(c, total) {
+  const parts = [];
+  for (let r = 1; r <= total; r++) {
+    const n = countFor(r, c), last = parts[parts.length - 1];
+    if (last && last.n === n) last.to = r; else parts.push({ from: r, to: r, n });
+  }
+  return 'Rodadas ' + parts.map(p => `${p.from === p.to ? p.from : p.from + '–' + p.to}: ${p.n} X`).join(' · ');
+}
+// Mantém início <= máximo. changed = chave que o usuário acabou de mexer.
+export function fixX(c, changed) {
+  if (c.xStart > c.xMax) { if (changed === 'xMax') c.xStart = c.xMax; else c.xMax = c.xStart; }
+  return c;
+}
 export const SIZE_DELTA = { shrink: -0.09, grow: 0.10 };
 // Tamanho do X (fração da altura): fixo, ou muda linearmente da 1ª até a última rodada.
 export function fracFor(round, total, size) {
