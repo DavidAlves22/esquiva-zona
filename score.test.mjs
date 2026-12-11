@@ -96,4 +96,78 @@ t('níveis prontos: início<=máximo e dentro dos limites; Personalizado se mexe
   for (const p of Object.values(PRESETS)) { assert.ok(p.xStart <= p.xMax && p.xMax <= 6 && p.xEvery >= 1); }
   assert.equal(detectPreset({ ...PRESETS.normal, xMax: 5 }), 'custom');
 });
+
+// ---------- rodadas especiais ----------
+import { pickSpecial, personBox, specialZones, SPECIALS, SPECIAL_K, SPECIAL_FREQ } from './score.js';
+const seqRng = vals => { let i = 0; return () => vals[i++ % vals.length]; };
+t('especial: rodada 1 nunca; depois de especial nunca; lista vazia nunca', () => {
+  assert.equal(pickSpecial(1, SPECIALS, 'often', false, null, () => 0), null);
+  assert.equal(pickSpecial(5, SPECIALS, 'often', true, 'floor', () => 0), null);
+  assert.equal(pickSpecial(5, [], 'often', false, null, () => 0), null);
+  assert.equal(pickSpecial(5, ['xx'], 'often', false, null, () => 0), null);   // chave inválida é ignorada
+});
+t('especial: frequência rara/média/frequente (20/35/50%) e padrão só entre os marcados', () => {
+  for (const [f, p] of Object.entries(SPECIAL_FREQ)) {
+    let hits = 0; const N = 20000, rng = (() => { let x = 12345; return () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296; })();
+    for (let i = 0; i < N; i++) { const r = pickSpecial(4, ['floor', 'wall'], f, false, null, rng); if (r) { hits++; assert.ok(r === 'floor' || r === 'wall'); } }
+    assert.ok(Math.abs(hits / N - p) < 0.02, f + ' ' + hits / N);
+  }
+});
+t('especial: não repete o padrão anterior havendo outro; com um só, repete', () => {
+  for (let i = 0; i < 200; i++) assert.notEqual(pickSpecial(4, ['floor', 'wall', 'corners'], 'often', false, 'wall', Math.random) ?? 'x', 'wall');
+  assert.equal(pickSpecial(4, ['floor'], 'often', false, 'floor', () => 0), 'floor');
+});
+t('personBox ignora ruído e acha a caixa', () => {
+  const m = blank(); fill(m, 40, 30, 90, 170); m[5 * w + 10] = 1;          // 1 pixel solto não conta
+  assert.deepEqual(personBox(m, w, h, sides[0]), { y0: 30, y1: 169, x0: 40, x1: 89 });
+  assert.equal(personBox(blank(), w, h, sides[0]), null);
+});
+const inside = (zs, side) => zs.every(z => z.x >= side.x0 && z.x + z.w <= side.x1 && z.y >= 0 && z.y + z.h <= h && z.w > 0 && z.h > 0);
+t('todos os padrões: dentro do lado, parados, com e sem pessoa (lado 0 e 1, 200x)', () => {
+  const m = blank(); fill(m, 200, 30, 260, 170);
+  for (let i = 0; i < 200; i++) for (const p of SPECIALS) for (const [mk, si] of [[m, 1], [null, 1], [m, 0], [blank(), 0]]) {
+    const zs = specialZones(p, sides[si], w, h, mk); assert.ok(zs.length >= 1 && inside(zs, sides[si]), p);
+    assert.ok(zs.every(z => z.vx === 0 && z.vy === 0));
+  }
+});
+t('Chão: pessoa parada perde pontos (x2); pessoa com os pés levantados ~100', () => {
+  const stand = blank(); fill(stand, 200, 30, 240, 170);          // pés em y=169
+  const jump = blank(); fill(jump, 200, 5, 240, 145);              // mesma altura, 25px acima do chão
+  const zs = specialZones('floor', sides[1], w, h, stand);         // referência = pessoa parada
+  const a = scoreSide(stand, w, h, sides[1], zs, SPECIAL_K), b = scoreSide(jump, w, h, sides[1], zs, SPECIAL_K);
+  assert.ok(a.points <= 70, 'parado ' + a.points); assert.ok(b.points >= 95, 'pulando ' + b.points);
+});
+t('Teto: em pé perde pontos; agachado ~100', () => {
+  const stand = blank(); fill(stand, 200, 30, 240, 170); const crouch = blank(); fill(crouch, 200, 70, 240, 170);
+  const zs = specialZones('ceiling', sides[1], w, h, stand);
+  assert.ok(scoreSide(stand, w, h, sides[1], zs, 2).points <= 70); assert.ok(scoreSide(crouch, w, h, sides[1], zs, 2).points >= 95);
+});
+t('Corredor: no meio = 100; na lateral = baixo. Muralha: no centro = baixo; na ponta = 100', () => {
+  const mid = blank(); fill(mid, 225, 30, 255, 170); const edge = blank(); fill(edge, 165, 30, 195, 170);   // lado 1: 160..320
+  let zs = specialZones('corridor', sides[1], w, h, mid);
+  assert.equal(scoreSide(mid, w, h, sides[1], zs).points, 100); assert.ok(scoreSide(edge, w, h, sides[1], zs).points < 5);
+  zs = specialZones('wall', sides[1], w, h, mid);
+  assert.ok(scoreSide(mid, w, h, sides[1], zs).points < 5); assert.equal(scoreSide(edge, w, h, sides[1], zs).points, 100);
+});
+t('Janela: o buraco cabe a pessoa; quem fica fora do buraco perde (200 sorteios)', () => {
+  const p = blank(); fill(p, 200, 30, 240, 170);                  // largura 40
+  for (let i = 0; i < 200; i++) {
+    const zs = specialZones('window', sides[1], w, h, p), gaps = [];
+    let cursor = 160; for (const z of zs.sort((a, b) => a.x - b.x)) { if (z.x > cursor) gaps.push([cursor, z.x]); cursor = z.x + z.w; } if (cursor < 320) gaps.push([cursor, 320]);
+    assert.equal(gaps.length, 1); assert.ok(gaps[0][1] - gaps[0][0] >= 40 * 1.3 - 2, 'buraco pequeno');
+    const inHole = blank(); fill(inHole, Math.round(gaps[0][0]) + 2, 30, Math.round(gaps[0][0]) + 42, 170);
+    assert.equal(scoreSide(inHole, w, h, sides[1], zs).points, 100);
+  }
+});
+t('Cantos: 4 quadrados nos cantos, centro livre', () => {
+  const zs = specialZones('corners', sides[0], w, h, null); assert.equal(zs.length, 4);
+  const c = blank(); fill(c, 60, 60, 100, 120); assert.equal(scoreSide(c, w, h, sides[0], zs).points, 100);
+  const k = blank(); fill(k, 0, 0, 20, 20); assert.ok(scoreSide(k, w, h, sides[0], zs).points < 5);
+});
+t('pontuação com k=2: contato conta o dobro e satura em 0; k=1 inalterado', () => {
+  const m = blank(); fill(m, 40, 40, 80, 80); const z = [{ x: 60, y: 0, w: 40, h: 180 }];   // metade dentro
+  assert.equal(scoreSide(m, w, h, sides[0], z).points, 50); assert.equal(scoreSide(m, w, h, sides[0], z, 2).points, 0);
+  const q = blank(); fill(q, 40, 40, 80, 80); const z2 = [{ x: 70, y: 0, w: 40, h: 180 }];   // 25% dentro
+  assert.equal(scoreSide(q, w, h, sides[0], z2).points, 75); assert.equal(scoreSide(q, w, h, sides[0], z2, 2).points, 50);
+});
 console.log(n + ' testes passaram (total)');

@@ -98,7 +98,7 @@ export function inZones(zones, x, y) {
 
 // person = pixels de pessoa no lado; hit = pixels dentro de alguma zona.
 // pontos = 100 * (1 - hit/person); sem ninguém no lado = 0 pontos.
-export function scoreSide(mask, w, h, side, zones) {
+export function scoreSide(mask, w, h, side, zones, k = 1) {
   let person = 0, hit = 0;
   for (let y = 0; y < h; y++) for (let x = side.x0; x < side.x1; x++) {
     if (!mask[y * w + x]) continue;
@@ -106,7 +106,7 @@ export function scoreSide(mask, w, h, side, zones) {
     if (inZones(zones, x, y)) hit++;
   }
   const present = person >= MIN_PRESENCE * (side.x1 - side.x0) * h;
-  const points = present ? Math.round(100 * (1 - hit / person)) : 0;
+  const points = present ? Math.round(100 * (1 - Math.min(1, k * hit / person))) : 0;   // k=2 nas rodadas especiais
   return { person, hit, present, points };
 }
 
@@ -114,4 +114,59 @@ export function presence(mask, w, h, side) {
   let n = 0;
   for (let y = 0; y < h; y++) for (let x = side.x0; x < side.x1; x++) if (mask[y * w + x]) n++;
   return n >= MIN_PRESENCE * (side.x1 - side.x0) * h;
+}
+
+// ---------- rodadas especiais ----------
+export const SPECIALS = ['floor', 'ceiling', 'corridor', 'wall', 'window', 'corners'];
+export const SPECIAL_INFO = {
+  floor:    { label: 'CHÃO!',     hint: 'PULE!' },
+  ceiling:  { label: 'TETO!',     hint: 'AGACHE!' },
+  corridor: { label: 'CORREDOR!', hint: 'FIQUE NO MEIO!' },
+  wall:     { label: 'MURALHA!',  hint: 'VÁ PARA UMA PONTA!' },
+  window:   { label: 'JANELA!',   hint: 'PASSE PELO BURACO!' },
+  corners:  { label: 'CANTOS!',   hint: 'FIQUE NO CENTRO!' },
+};
+export const SPECIAL_FREQ = { rare: 0.2, medium: 0.35, often: 0.5 };
+export const SPECIAL_K = 2;   // nas rodadas especiais o contato com os X vale o dobro
+
+// Sorteia se a rodada é especial. Rodada 1 e rodada logo após uma especial são sempre normais;
+// evita repetir o padrão anterior quando há outra opção. Retorna a chave do padrão ou null.
+export function pickSpecial(round, enabled, freq, prevWasSpecial, prevPattern, rng = Math.random) {
+  const list = (enabled || []).filter(k => SPECIALS.includes(k));
+  if (round <= 1 || prevWasSpecial || !list.length) return null;
+  if (rng() >= (SPECIAL_FREQ[freq] ?? SPECIAL_FREQ.medium)) return null;
+  const pool = list.length > 1 ? list.filter(k => k !== prevPattern) : list;
+  return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+}
+
+// Caixa da pessoa no lado (ignora ruído: linhas/colunas com menos de 3 pixels). null se ninguém.
+export function personBox(mask, w, h, side) {
+  const rows = new Uint16Array(h), cols = new Uint16Array(side.x1 - side.x0);
+  for (let y = 0; y < h; y++) for (let x = side.x0; x < side.x1; x++) if (mask[y * w + x]) { rows[y]++; cols[x - side.x0]++; }
+  const first = a => a.findIndex(v => v >= 3), last = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i] >= 3) return i; return -1; };
+  const y0 = first(rows), y1 = last(rows), c0 = first(cols), c1 = last(cols);
+  if (y0 < 0 || c0 < 0) return null;
+  return { y0, y1, x0: side.x0 + c0, x1: side.x0 + c1 };
+}
+
+// Monta as zonas (retângulos) do padrão para um lado. Chão/Teto se ajustam à altura da pessoa.
+export function specialZones(pattern, side, w, h, mask) {
+  const sw = side.x1 - side.x0, R = (x, y, ww, hh) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(ww), h: Math.round(hh), vx: 0, vy: 0 });
+  const box = mask ? personBox(mask, w, h, side) : null;
+  const y0 = box ? box.y0 : h * 0.15, y1 = box ? box.y1 : h * 0.95, ph = Math.max(y1 - y0, h * 0.3);
+  switch (pattern) {
+    case 'floor': { const top = Math.max(0, y1 - 0.15 * ph); return [R(side.x0, top, sw, Math.min(h, y1 + 0.12 * ph) - top)]; }
+    case 'ceiling': return [R(side.x0, 0, sw, Math.min(h, y0 + 0.18 * ph))];
+    case 'corridor': { const c = 0.3 * sw; return [R(side.x0, 0, c, h), R(side.x1 - c, 0, c, h)]; }
+    case 'wall': { const c = 0.3 * sw; return [R(side.x0 + (sw - c) / 2, 0, c, h)]; }
+    case 'window': {
+      const pw = box ? box.x1 - box.x0 : 0.3 * sw, gap = Math.min(0.55 * sw, Math.max(0.3 * sw, pw * 1.3));
+      const gx = side.x0 + Math.random() * (sw - gap), out = [];
+      if (gx - side.x0 >= 1) out.push(R(side.x0, 0, gx - side.x0, h));
+      if (side.x1 - (gx + gap) >= 1) out.push(R(gx + gap, 0, side.x1 - (gx + gap), h));
+      return out;
+    }
+    case 'corners': { const s = 0.28 * h; return [R(side.x0, 0, s, s), R(side.x1 - s, 0, s, s), R(side.x0, h - s, s, s), R(side.x1 - s, h - s, s, s)]; }
+  }
+  return [];
 }

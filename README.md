@@ -30,3 +30,21 @@ Segmentação por silhueta (MediaPipe `selfie_segmenter`): o jogo sabe quais pix
 
 ## Espelho da imagem
 A imagem da câmera é **espelhada nas duas câmeras** (o que você faz aparece do mesmo lado na TV). Para desligar, desmarque *Espelhar imagem* no menu. A silhueta usada na pontuação acompanha a imagem espelhada.
+
+## Rodadas especiais
+Opcionais (menu → *Rodadas especiais*, desligadas por padrão). Nelas os X formam um padrão igual para os dois times, com o nome e a instrução na tela:
+
+| Rodada | Padrão | Ação |
+|---|---|---|
+| Chão | faixa na altura dos pés | pular (aviso extra no último segundo) |
+| Teto | faixa acima da cabeça | agachar |
+| Corredor | colunas nas duas laterais | ficar no meio |
+| Muralha | coluna no centro | ir para uma ponta |
+| Janela | parede com um buraco sorteado | passar pelo buraco |
+| Cantos | quadrados nos 4 cantos | ficar no centro |
+
+- Frequência: rara (20%), média (35%) ou frequente (50%) por rodada. A 1ª rodada é sempre normal e nunca vêm duas especiais seguidas; o padrão não repete o anterior quando há outro marcado.
+- O padrão substitui a quantidade, a posição e o tamanho dos X daquela rodada. O tempo continua o das suas opções.
+- Chão e Teto se ajustam à altura dos jogadores no início da rodada.
+- **Pontuação:** nas rodadas especiais o contato com os X vale o dobro (pontos = 100 × (1 − 2 × fração do corpo nos X), mínimo 0).
+- Os níveis Fácil, Normal e Difícil não mudam; as rodadas especiais são uma opção separada.
