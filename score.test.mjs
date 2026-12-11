@@ -222,4 +222,26 @@ t('pruneList mantém as 30 mais recentes e devolve as mais antigas', () => {
   const del = pruneList(ids); assert.equal(del.length, 5); assert.deepEqual(del.sort((a, b) => a - b), [1000, 1010, 1020, 1030, 1040]);
   assert.deepEqual(pruneList(ids.slice(0, 30)), []); assert.equal(MAX_MATCHES, 30);
 });
+
+// ---------- zoom ----------
+import { zoomOptions, clampZoom, stepZoom, fmtZoom, validCaps } from './score.js';
+t('zoom: opções só dentro do que a câmera aceita', () => {
+  assert.deepEqual(zoomOptions({ min: 0.5, max: 4, step: 0.1 }), [0.5, 0.6, 0.8, 1, 1.5, 2]);
+  assert.deepEqual(zoomOptions({ min: 0.6, max: 1.5, step: 0.1 }), [0.6, 0.8, 1, 1.5]);
+  assert.deepEqual(zoomOptions({ min: 1, max: 5, step: 0.1 }), [1, 1.5, 2]);        // sem zoom abaixo de 1×
+  assert.deepEqual(zoomOptions(null), []);
+});
+t('zoom: limites e passo', () => {
+  const c = { min: 0.5, max: 4, step: 0.1 };
+  assert.equal(clampZoom(0.2, c), 0.5); assert.equal(clampZoom(9, c), 4); assert.equal(clampZoom(0.8, c), 0.8); assert.equal(clampZoom(7, null), 7);
+  assert.equal(stepZoom(0.8, -1, c), 0.7); assert.equal(stepZoom(0.8, 1, c), 0.9);   // sem erro de ponto flutuante (0.9000000000000001)
+  assert.equal(stepZoom(0.5, -1, c), 0.5); assert.equal(stepZoom(4, 1, c), 4);
+  assert.equal(stepZoom(1, -1, { min: 0.5, max: 4, step: 0.01 }), 0.9);              // passo mínimo de 0,1 mesmo se a câmera aceitar menos
+  assert.equal(stepZoom(1, 1, { min: 1, max: 5, step: 1 }), 2);                      // passo grande da câmera é respeitado
+});
+t('zoom: formato e validação das capacidades', () => {
+  assert.equal(fmtZoom(0.8), '0,8×'); assert.equal(fmtZoom(1), '1×'); assert.equal(fmtZoom(0.7000000001), '0,7×');
+  assert.equal(validCaps({ min: 0.5, max: 4 }), true); assert.equal(validCaps({ min: 0, max: 4 }), false); assert.equal(validCaps({ min: 3, max: 1 }), false);
+  assert.equal(validCaps(null), false); assert.equal(validCaps({ min: 'a', max: 2 }), false);
+});
 console.log(n + ' testes passaram (total)');

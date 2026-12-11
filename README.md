@@ -55,6 +55,12 @@ Para **começar a partida** (e também em *Jogar de novo*), cada time coloca a m
 - A detecção é pela silhueta: qualquer parte do corpo cobrindo cerca de 35% do círculo conta (não distingue mão de outra parte).
 - O botão ▶ no canto da tela pula a espera do círculo ou a contagem entre rodadas.
 
+## Zoom e lente
+
+- No menu, **Zoom da câmera** (ex.: 0,8×, 1×, 1,5×) e **Lente / câmera** (quando o aparelho tem mais de uma câmera traseira, como a ultra-angular).
+- Durante a partida, os botões **🔍−** e **🔍+** ajustam o zoom ao vivo; a escolha fica salva.
+- O zoom abaixo de 1× depende do aparelho e do navegador exporem esse recurso. Se não expuserem, o menu avisa. As opções de zoom aparecem depois que a câmera abre uma vez neste aparelho.
+
 ## Orientação da tela
 - Ao tocar em *Começar*, o jogo entra em tela cheia e trava em **paisagem** antes de abrir a câmera. Ao voltar ao menu, trava em **retrato**.
 - O app **instalado** (Android) já abre o menu travado em retrato. No navegador comum, o Android só permite travar em tela cheia.

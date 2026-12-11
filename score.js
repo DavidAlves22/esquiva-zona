@@ -212,3 +212,12 @@ export function fileName(id, round) {
 }
 // ids das partidas a apagar para ficar com as `keep` mais recentes (id = data de início em ms).
 export function pruneList(ids, keep = MAX_MATCHES) { return [...ids].sort((a, b) => b - a).slice(keep); }
+
+// ---------- zoom da câmera ----------
+// caps = {min, max, step} informado pela própria câmera (track.getCapabilities().zoom); null se não houver suporte.
+export const ZOOM_PRESETS = [0.5, 0.6, 0.8, 1, 1.5, 2];
+export function zoomOptions(caps) { return caps ? ZOOM_PRESETS.filter(v => v >= caps.min - 1e-9 && v <= caps.max + 1e-9) : []; }
+export function clampZoom(z, caps) { return caps ? Math.min(caps.max, Math.max(caps.min, z)) : z; }
+export function stepZoom(z, dir, caps) { const st = Math.max(caps?.step || 0.1, 0.1); return clampZoom(Math.round((z + dir * st) * 100) / 100, caps); }
+export const fmtZoom = z => String(Math.round(z * 100) / 100).replace('.', ',') + '×';
+export function validCaps(c) { return !!c && Number.isFinite(c.min) && Number.isFinite(c.max) && c.min > 0 && c.max >= c.min && c.max <= 100; }
