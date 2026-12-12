@@ -77,7 +77,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </head>
 <body>
 <canvas id="cv" width="1280" height="720"></canvas>
-<div id="bar" hidden><button id="bx" aria-label="Sair">✕</button><button id="bf" class="fsb" aria-label="Tela cheia">⛶</button><button id="bs" aria-label="Pular espera">▶</button><div id="zbar"><button id="zm" aria-label="Menos zoom" hidden>🔍−</button><output id="zv" hidden></output><button id="zp" aria-label="Mais zoom" hidden>🔍+</button></div></div>
+<div id="bar" hidden><button id="bx" aria-label="Sair">✕</button><button id="bf" class="fsb" aria-label="Tela cheia">⛶</button><button id="bs" aria-label="Pular espera">▶</button><div id="zbar" hidden><button id="zm" aria-label="Menos zoom" hidden>🔍−</button><output id="zv" hidden></output><button id="zp" aria-label="Mais zoom" hidden>🔍+</button></div></div>
 
 <section class="ov" id="menu">
   <div class="card wide">
@@ -264,7 +264,7 @@ async function applyZoom(z, remember = true) {
 function renderZoom() {
   const caps = camInfo?.zoom, opts = zoomOptions(caps), g = $('g-zoom');
   g.replaceChildren(...opts.map(v => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = fmtZoom(v); b.setAttribute('aria-pressed', Math.abs(v - cfg.zoom) < 0.05); return b; }));
-  $('zoomHint').textContent = !camInfo ? 'O zoom aparece depois que a câmera abrir uma vez (toque em Começar). Na partida, use 🔍− e 🔍+.'
+  $('zoomHint').textContent = !camInfo ? 'O zoom aparece depois que a câmera abrir uma vez (toque em Começar). Na preparação da partida, use 🔍− e 🔍+.'
     : !caps ? 'Este aparelho não permite mudar o zoom pelo navegador. Para enquadrar mais, afaste o celular ou tente outra lente.'
     : caps.min >= 1 ? 'Este aparelho só oferece zoom a partir de 1×: não dá para afastar a imagem por aqui. Tente outra lente ou afaste o celular.' : '';
   const show = !!caps && !!stream;   // botões da partida
@@ -496,6 +496,7 @@ function loop(now) {
   if (!G || G.state === 'end') return;
   requestAnimationFrame(loop);
   const W = cv.width, H = cv.height, u = U(), el = (now - G.t0) / 1000;
+  const zOn = G.state === 'ready'; if ($('zbar').hidden === zOn) $('zbar').hidden = !zOn;   // zoom só na preparação
   if (G.state !== 'freeze') { segment(now); drawVideo(ctx, W, H); }
   else {
     ctx.drawImage(G.still, 0, 0);

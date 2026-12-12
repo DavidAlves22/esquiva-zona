@@ -58,7 +58,7 @@ Para **começar a partida** (e também em *Jogar de novo*), cada time coloca a m
 ## Zoom e lente
 
 - No menu, **Zoom da câmera** (ex.: 0,8×, 1×, 1,5×) e **Lente / câmera** (quando o aparelho tem mais de uma câmera traseira, como a ultra-angular).
-- Durante a partida, os botões **🔍−** e **🔍+** ajustam o zoom ao vivo; a escolha fica salva.
+- Na preparação da partida (espera da mão no círculo), os botões **🔍−** e **🔍+** ajustam o zoom ao vivo e somem quando as rodadas começam; a escolha fica salva.
 - O zoom abaixo de 1× depende do aparelho e do navegador exporem esse recurso. Se não expuserem, o menu avisa. As opções de zoom aparecem depois que a câmera abre uma vez neste aparelho.
 
 ## Orientação da tela
