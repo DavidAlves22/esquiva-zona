@@ -108,6 +108,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       </div>
       <p class="hint" id="xSum"></p>
       <div class="row"><span>Posição dos X</span><div class="seg" id="g-pos" data-key="pos"><button data-v="body">No corpo</button><button data-v="mixed">Misto</button><button data-v="random">Aleatória</button></div></div>
+      <div class="row"><span>Espaçamento dos X</span><div class="seg" id="g-gap" data-key="gap"><button data-v="free">Livre</button><button data-v="separated">Separados</button><button data-v="spread">Espalhados</button></div></div>
+      <p class="hint" id="gapHint">Livre: os X podem ficar juntos ou sobrepostos. Separados: não se sobrepõem. Espalhados: ficam bem afastados, cobrindo mais áreas.</p>
       <div class="row"><span>X em movimento</span><div class="seg" id="g-move" data-key="move"><button data-v="off">Parados</button><button data-v="slow">Lento</button><button data-v="medium">Médio</button><button data-v="fast">Rápido</button></div></div>
       <div class="row"><span>Tamanho dos X</span><div class="seg" id="g-size" data-key="size"><button data-v="fixed">Fixo</button><button data-v="shrink">Diminui</button><button data-v="grow">Aumenta</button></div></div>
       <p class="hint" id="sizeHint">X menores atingem menos corpo e deixam o jogo mais fácil. Para dificultar, use X que aumentam.</p>
@@ -157,7 +159,7 @@ import { zoomOptions, clampZoom, stepZoom, fmtZoom, validCaps, circleFor, circle
 const $ = id => document.getElementById(id);
 const cv = $('cv'); let ctx = cv.getContext('2d');
 const ALLOWED = { mode: ['versus', 'solo'], rounds: [5, 8, 10], secs: [4, 5, 7], cam: ['environment', 'user'], preset: ['easy', 'normal', 'hard', 'custom'], spFreq: ['rare', 'medium', 'often'],
-  pos: ['body', 'mixed', 'random'], move: ['off', 'slow', 'medium', 'fast'], size: ['fixed', 'shrink', 'grow'] };
+  pos: ['body', 'mixed', 'random'], move: ['off', 'slow', 'medium', 'fast'], size: ['fixed', 'shrink', 'grow'], gap: ['free', 'separated', 'spread'] };
 const BOOLS = ['shrinkTime', 'mirror', 'spOn', 'savePhotos'];
 const cfg = { mode: 'versus', rounds: 8, secs: 5, cam: 'environment', mirror: true, zoom: 1, deviceId: '', savePhotos: false, spOn: false, spFreq: 'medium', spList: [...SPECIALS], preset: 'normal', ...PRESETS.normal };
 try {   // escolhas salvas no aparelho (validadas)
@@ -375,7 +377,7 @@ function savePhoto() {
 function beginRound() {
   G.round++; G.state = 'round'; G.t0 = G.lastT = performance.now(); G.lastBeep = -1;
   G.secs = secsFor(cfg.secs, G.round, cfg.shrinkTime);
-  const opts = { pos: cfg.pos, frac: fracFor(G.round, cfg.rounds, cfg.size) }, n = countFor(G.round, cfg);
+  const opts = { pos: cfg.pos, gap: cfg.gap, frac: fracFor(G.round, cfg.rounds, cfg.size) }, n = countFor(G.round, cfg);
   G.special = pickSpecial(G.round, cfg.spOn ? cfg.spList : [], cfg.spFreq, G.prevSpecial, G.lastPattern);
   G.prevSpecial = !!G.special; if (G.special) G.lastPattern = G.special;
   if (G.special) G.zones = G.sides.map(s => specialZones(G.special, s, MW, MH, mask));   // padrão substitui quantidade/posição/tamanho

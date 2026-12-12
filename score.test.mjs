@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { makeZones, scoreSide, sidesFor, presence } from './score.js';
+import { makeZones, scoreSide, sidesFor, presence, GAPS } from './score.js';
 const w = 320, h = 180, sides = sidesFor('versus', w);
 const blank = () => new Uint8Array(w * h);
 const fill = (m, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; };
@@ -243,5 +243,34 @@ t('zoom: formato e validação das capacidades', () => {
   assert.equal(fmtZoom(0.8), '0,8×'); assert.equal(fmtZoom(1), '1×'); assert.equal(fmtZoom(0.7000000001), '0,7×');
   assert.equal(validCaps({ min: 0.5, max: 4 }), true); assert.equal(validCaps({ min: 0, max: 4 }), false); assert.equal(validCaps({ min: 3, max: 1 }), false);
   assert.equal(validCaps(null), false); assert.equal(validCaps({ min: 'a', max: 2 }), false);
+});
+// ----- espaçamento dos X -----
+const rngSeed = a => () => (a = (a * 1664525 + 1013904223) >>> 0) / 4294967296;
+const minDist = zs => { let m = Infinity; for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) m = Math.min(m, Math.max(Math.abs(zs[i].x - zs[j].x), Math.abs(zs[i].y - zs[j].y))); return m; };
+const gapStats = (gap, count, pos) => {
+  const m = blank(); fill(m, 60, 10, 100, 170); let sum = 0, overl = 0, bad = 0; const N = 400;
+  for (let i = 0; i < N; i++) { const zs = makeZones(m, w, h, sides[0], count, rngSeed(i + 1), { pos, gap }); if (zs.length !== count) bad++; const d = minDist(zs); sum += d; if (d < zs[0].w) overl++; }
+  return { avg: sum / N, overl, bad };
+};
+t('espaçamento: sem a opção = comportamento original (free)', () => {
+  const m = blank(); fill(m, 60, 10, 100, 170);
+  for (let i = 1; i < 30; i++) assert.deepEqual(makeZones(m, w, h, sides[0], 3, rngSeed(i), { pos: 'body' }), makeZones(m, w, h, sides[0], 3, rngSeed(i), { pos: 'body', gap: 'free' }));
+  assert.deepEqual(makeZones(m, w, h, sides[0], 3, rngSeed(7), { gap: 'valor-invalido' }), makeZones(m, w, h, sides[0], 3, rngSeed(7), {}));
+});
+t('espaçamento: "separados" não sobrepõe quando cabe (e "livre" às vezes sobrepõe)', () => {
+  const f = gapStats('free', 3, 'body'), p = gapStats('separated', 3, 'body');
+  assert.ok(f.overl > 0, 'livre deveria sobrepor em alguns sorteios'); assert.equal(p.overl, 0); assert.equal(p.bad, 0); assert.ok(p.avg > f.avg);
+});
+t('espaçamento: "espalhados" afasta mais que "separados" e que "livre"', () => {
+  const f = gapStats('free', 3, 'random'), p = gapStats('separated', 3, 'random'), e = gapStats('spread', 3, 'random');
+  assert.ok(e.avg > p.avg && p.avg > f.avg, [f.avg, p.avg, e.avg].join(' < ')); assert.equal(e.bad, 0);
+});
+t('espaçamento: não coube (muitos X) = devolve todos e escolhe os mais afastados', () => {
+  const m = blank(); fill(m, 60, 10, 100, 170);
+  for (let i = 1; i < 50; i++) { const zs = makeZones(m, w, h, sides[0], 6, rngSeed(i), { pos: 'body', gap: 'spread' }); assert.equal(zs.length, 6); for (const z of zs) assert.ok(z.x >= 0 && z.x + z.w <= 160 && z.y >= 0 && z.y + z.h <= h); }
+});
+t('espaçamento: presets continuam iguais (free) e detectPreset reconhece', () => {
+  for (const k of Object.keys(PRESETS)) { assert.equal(PRESETS[k].gap, 'free'); assert.equal(detectPreset(PRESETS[k]), k); }
+  assert.equal(detectPreset({ ...PRESETS.normal, gap: 'separated' }), 'custom'); assert.deepEqual(Object.keys(GAPS), ['free', 'separated', 'spread']);
 });
 console.log(n + ' testes passaram (total)');

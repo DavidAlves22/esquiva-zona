@@ -11,22 +11,33 @@ export function sidesFor(mode, w) {
 // Sorteia zonas. opts.frac = lado da zona (fração da altura); opts.pos = 'body' | 'mixed' | 'random'.
 // 'body': centradas em pixels de pessoa (obriga a se mexer). 'mixed': as de índice ímpar são aleatórias.
 // Sem pessoa detectada, cai para posição aleatória no lado.
+// Espaçamento entre os X: distância mínima (em lados de X, medida em Chebyshev), tentativas e se escolhe a melhor posição quando não cabe.
+// 'free' = comportamento original (12 tentativas, aceita a última se falhar).
+export const GAPS = {
+  free:      { min: .8,  tries: 12, best: false },
+  separated: { min: 1,   tries: 40, best: true },
+  spread:    { min: 1.6, tries: 40, best: true },
+};
 export function makeZones(mask, w, h, side, count, rng = Math.random, opts = {}) {
-  const frac = opts.frac ?? ZONE_FRAC, pos = opts.pos ?? 'body';
+  const frac = opts.frac ?? ZONE_FRAC, pos = opts.pos ?? 'body', gap = GAPS[opts.gap] ?? GAPS.free;
   const s = Math.round(h * frac), zones = [];
   const cand = [];
   if (mask && pos !== 'random') for (let y = 0; y < h; y += 2) for (let x = side.x0; x < side.x1; x += 2) if (mask[y * w + x]) cand.push(x, y);
+  const dist = (x, y) => zones.reduce((m, z) => Math.min(m, Math.max(Math.abs(z.x - x), Math.abs(z.y - y))), Infinity);
   for (let i = 0; i < count; i++) {
     const onBody = pos === 'body' || (pos === 'mixed' && i % 2 === 0);
-    let x = 0, y = 0;
-    for (let tries = 0; tries < 12; tries++) {   // evita zonas sobrepostas (se der)
+    let x = 0, y = 0, bx = 0, by = 0, bd = -1;
+    for (let tries = 0; tries < gap.tries; tries++) {   // afasta as zonas umas das outras (se der)
       let cx, cy;
       if (onBody && cand.length >= 40) { const k = Math.floor(rng() * (cand.length / 2)) * 2; cx = cand[k]; cy = cand[k + 1]; }
       else { cx = side.x0 + rng() * (side.x1 - side.x0); cy = rng() * h; }
       x = Math.round(Math.min(Math.max(cx - s / 2, side.x0), side.x1 - s));
       y = Math.round(Math.min(Math.max(cy - s / 2, 0), h - s));
-      if (!zones.some(z => Math.abs(z.x - x) < s * .8 && Math.abs(z.y - y) < s * .8)) break;
+      const d = dist(x, y);
+      if (d >= s * gap.min) { bx = x; by = y; bd = d; break; }
+      if (d > bd) { bx = x; by = y; bd = d; }
     }
+    if (gap.best) { x = bx; y = by; }   // não coube: fica a melhor posição testada (a mais afastada)
     zones.push({ x, y, w: s, h: s, vx: 0, vy: 0 });
   }
   return zones;
@@ -34,11 +45,11 @@ export function makeZones(mask, w, h, side, count, rng = Math.random, opts = {})
 
 // ---------- dificuldade ----------
 export const PRESETS = {
-  easy:   { shrinkTime: false, xStart: 2, xMax: 2, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed' },
-  normal: { shrinkTime: false, xStart: 2, xMax: 4, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed' },   // = jogo original
-  hard:   { shrinkTime: true,  xStart: 2, xMax: 4, xEvery: 3, pos: 'mixed', move: 'slow', size: 'fixed' },
+  easy:   { shrinkTime: false, xStart: 2, xMax: 2, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed', gap: 'free' },
+  normal: { shrinkTime: false, xStart: 2, xMax: 4, xEvery: 3, pos: 'body',  move: 'off',  size: 'fixed', gap: 'free' },   // = jogo original
+  hard:   { shrinkTime: true,  xStart: 2, xMax: 4, xEvery: 3, pos: 'mixed', move: 'slow', size: 'fixed', gap: 'free' },
 };
-export const OPTION_KEYS = ['shrinkTime', 'xStart', 'xMax', 'xEvery', 'pos', 'move', 'size'];
+export const OPTION_KEYS = ['shrinkTime', 'xStart', 'xMax', 'xEvery', 'pos', 'move', 'size', 'gap'];
 export const X_RANGES = { xStart: [1, 6], xMax: [1, 6], xEvery: [1, 5] };
 export function detectPreset(c) {
   for (const [n, p] of Object.entries(PRESETS)) if (OPTION_KEYS.every(k => c[k] === p[k])) return n;

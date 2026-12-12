@@ -20,6 +20,7 @@ No menu, escolha um nível (**Fácil, Normal, Difícil**) ou marque as opções 
 | Tempo encurta | 0,3 s a menos a cada rodada, mínimo de 2,5 s |
 | Quantidade de X | **X no início** (1–6), **X no máximo** (1–6) e **Sobe a cada** N rodadas (1–5). Ex.: 2 / 4 / 3 = 2 X nas rodadas 1–3, 3 nas 4–6 e 4 da 7 em diante. Máximo igual ao início = quantidade fixa. O menu mostra o resumo por rodada |
 | Posição dos X | *No corpo* (sobre onde o jogador está), *Misto* (metade no corpo, metade sorteada) ou *Aleatória* |
+| Espaçamento dos X | *Livre* (como era: podem ficar juntos ou sobrepostos), *Separados* (não se sobrepõem) ou *Espalhados* (bem afastados). Vale na posição inicial dos X, não nos que se movem; nas rodadas especiais o layout é fixo |
 | X em movimento | Lento, médio ou rápido. Quicam nas bordas do próprio lado; vale a posição no instante da foto |
 | Tamanho dos X | *Fixo*, *Diminui* (mais fácil: menos corpo atingido) ou *Aumenta* |
 
